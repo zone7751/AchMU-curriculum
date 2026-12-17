@@ -50,7 +50,7 @@ function flushLog_() {
   LOGBUF_ = [];
 }
 function withLock_(fn) {
-  const lock = LockService.getDocumentLock();
+  const lock = LockService.getScriptLock();
   if (!lock.tryLock(20000)) throw new Error('Өөр хэрэглэгч засвар хийж байна, дахин оролдоно уу.');
   try { const r = fn(); flushLog_(); return r; } finally { LOGBUF_ = []; SpreadsheetApp.flush(); lock.releaseLock(); }
 }
@@ -79,12 +79,13 @@ function api_bootstrap() {
   const me = currentUser_();
   if (!me.role) throw new Error('Бүртгэлгүй хэрэглэгч');
   if (ss_().getSheetByName('course').getLastRow() < 2) withLock_(() => refreshCourseCatalog_());
-  const lang = PropertiesService.getUserProperties().getProperty('lang') || 'mn';
+  const lang = PropertiesService.getScriptProperties().getProperty('lang:' + me.email) || 'mn';
   const i18n = {}; read_('i18n').rows.forEach(o => i18n[s_(o.key)] = { mn: s_(o.mn), en: s_(o.en) });
   return { me, lang, i18n, settings: settings_(), plans: plans_(me), programs: read_('program').rows, depts: read_('department').rows,
     url: ss_().getUrl() };
 }
-function api_setLang(lang) { PropertiesService.getUserProperties().setProperty('lang', lang === 'en' ? 'en' : 'mn'); return lang; }
+// Вэб апп эзэмшигчийн нэрээр ажилладаг тул хэлний сонголтыг хэрэглэгчийн мэйлээр хадгална
+function api_setLang(lang) { lang = lang === 'en' ? 'en' : 'mn'; PropertiesService.getScriptProperties().setProperty('lang:' + currentUser_().email, lang); return lang; }
 
 /** Төлөвлөгөөний жагсаалт + нийт БЦ. Хэрэглэгч дүр зөвхөн Батлагдсан/Архив харна. */
 function plans_(me) {
@@ -391,7 +392,7 @@ function api_saveSettings(obj) {
 function installBackup() {
   ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'dailyBackup').forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('dailyBackup').timeBased().everyDays(1).atHour(3).create();
-  ss_().toast('Өдөр бүр 03:00-д нөөц хуулбар авна', 'Нөөц');
+  toast_('Өдөр бүр 03:00-д нөөц хуулбар авна', 'Нөөц');
 }
 function dailyBackup() {
   const file = DriveApp.getFileById(ss_().getId()), parent = file.getParents().hasNext() ? file.getParents().next() : DriveApp.getRootFolder();

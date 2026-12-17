@@ -22,6 +22,8 @@ function ss_() {
   if (!id) throw new Error('Баазын Sheet-ийг нэг удаа нээж (эсвэл Script property SPREADSHEET_ID-г тохируулж) дахин оролдоно уу.');
   return (SS_ = SpreadsheetApp.openById(id));
 }
+/** Sheet нээлттэй үед л мэдэгдэл харуулна (вэб апп, trigger, редакторт алдаа гаргахгүй). */
+function toast_(msg, title) { try { const a = SpreadsheetApp.getActive(); if (a) a.toast(msg, title); else Logger.log(title + ': ' + msg); } catch (e) { Logger.log(msg); } }
 function rememberSpreadsheet_() {
   const ss = SpreadsheetApp.getActive(), props = PropertiesService.getScriptProperties();
   if (ss && props.getProperty('SPREADSHEET_ID') !== ss.getId()) props.setProperty('SPREADSHEET_ID', ss.getId());
@@ -62,7 +64,7 @@ const COURSE_HEAD = ['course_code', 'name_mn', 'name_en', 'dept_code', 'course_g
 function refreshCourseCatalog() {
   rememberSpreadsheet_();
   const res = refreshCourseCatalog_();
-  ss_().toast(`${res.length} хичээл, ${res.filter(r => r[18]).length} хичээлд анхааруулга`, 'Хичээлийн бүртгэл');
+  toast_(`${res.length} хичээл, ${res.filter(r => r[18]).length} хичээлд анхааруулга`, 'Хичээлийн бүртгэл');
 }
 function refreshCourseCatalog_() {
   const ss = ss_();
@@ -417,8 +419,8 @@ function checkAll() {
   rememberSpreadsheet_();
   const ss = ss_();
   const res = runAllChecks_();
-  ss.setActiveSheet(ss.getSheetByName('check_result'));
-  ss.toast(`Алдаа ${res.E}, Анхааруулга ${res.W}, Мэдээлэл ${res.I}` + (res.A ? `, зөвшөөрсөн ${res.A}` : ''), 'Шалгалт');
+  try { ss.setActiveSheet(ss.getSheetByName('check_result')); } catch (e) { /* Sheet UI-гүй */ }
+  toast_(`Алдаа ${res.E}, Анхааруулга ${res.W}, Мэдээлэл ${res.I}` + (res.A ? `, зөвшөөрсөн ${res.A}` : ''), 'Шалгалт');
 }
 function runAllChecks_() {
   const ss = ss_(), D = {};
@@ -460,10 +462,10 @@ function writeCheckResult_(found) {
 function installNightlyCheck() {
   ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'nightlyCheck').forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('nightlyCheck').timeBased().everyDays(1).atHour(2).create();
-  ss_().toast('Шөнө бүр 02:00-д шалгана', 'Шалгалт');
+  toast_('Шөнө бүр 02:00-д шалгана', 'Шалгалт');
 }
 function nightlyCheck() {
-  const props = PropertiesService.getDocumentProperties();
+  const props = PropertiesService.getScriptProperties();
   const prev = Number(props.getProperty('lastErrors') || 0);
   const res = runAllChecks_();
   props.setProperty('lastErrors', String(res.E));
