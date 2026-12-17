@@ -17,7 +17,8 @@ function ss_() {
   if (SS_) return SS_;
   SS_ = SpreadsheetApp.getActive();
   if (SS_) return SS_;
-  const id = PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
+  const id = PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID') ||
+    (typeof DEFAULT_SPREADSHEET_ID !== 'undefined' ? DEFAULT_SPREADSHEET_ID : '');
   if (!id) throw new Error('Баазын Sheet-ийг нэг удаа нээж (эсвэл Script property SPREADSHEET_ID-г тохируулж) дахин оролдоно уу.');
   return (SS_ = SpreadsheetApp.openById(id));
 }
