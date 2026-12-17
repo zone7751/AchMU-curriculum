@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<style>
+  :root{--b:#1f4e79;--bl:#e8eef5;--g:#2e7d32;--r:#c62828;--o:#ef6c00;--mut:#666;--line:#d0d7de}
+  *{box-sizing:border-box}body{margin:0;font-family:'Noto Sans',Arial,sans-serif;font-size:14px;color:#1b1b1b;background:#f6f8fa}
+  header{background:var(--b);color:#fff;display:flex;align-items:center;gap:16px;padding:8px 16px;flex-wrap:wrap}
+  header h1{font-size:16px;margin:0;flex:1}header .me{font-size:12px;opacity:.9}
+  nav{display:flex;gap:2px;background:#fff;border-bottom:1px solid var(--line);padding:0 8px;flex-wrap:wrap}
+  nav button{border:0;background:none;padding:10px 14px;cursor:pointer;font-size:14px;border-bottom:3px solid transparent}
+  nav button.on{border-bottom-color:var(--b);color:var(--b);font-weight:600}
+  main{padding:16px;max-width:1400px;margin:auto}
+  .card{background:#fff;border:1px solid var(--line);border-radius:6px;padding:12px;margin-bottom:12px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+  .pc{background:#fff;border:1px solid var(--line);border-radius:6px;padding:10px;cursor:pointer}.pc:hover{border-color:var(--b)}
+  .pc .big{font-size:22px;font-weight:600}.pos{color:var(--r)}.neg{color:var(--o)}.ok{color:var(--g)}
+  table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #eee;padding:4px 6px;text-align:left;vertical-align:top}
+  th{background:var(--bl);position:sticky;top:0}td.n,th.n{text-align:right}
+  .tag{display:inline-block;padding:1px 7px;border-radius:10px;font-size:12px;background:#eee}
+  .t-Төсөл{background:#fff3cd}.t-Хянагдаж{background:#cfe2ff}.t-Батлагдсан{background:#d1e7dd}.t-Архив{background:#e2e3e5}
+  .s-Алдаа{color:var(--r);font-weight:600}.s-Анхааруулга{color:var(--o)}.s-Мэдээлэл{color:var(--mut)}
+  button.btn,select,input,textarea{font:inherit;padding:5px 9px;border:1px solid #bbb;border-radius:4px;background:#fff}
+  button.btn{cursor:pointer}button.pri{background:var(--b);color:#fff;border-color:var(--b)}button.dan{color:var(--r)}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+  .sem{margin-top:10px}.sem h3{margin:6px 0;font-size:15px;display:flex;gap:10px;align-items:center}
+  .bar{height:14px;background:var(--b);display:inline-block;vertical-align:middle}
+  .stack{display:flex;height:16px;width:100%;border-radius:3px;overflow:hidden}.stack div{height:100%}
+  .muted{color:var(--mut);font-size:12px}.warn{background:#fff8e1;white-space:pre-wrap;font-size:12px}
+  #modal{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;align-items:flex-start;justify-content:center;padding-top:5vh;z-index:9}
+  #modal .box{background:#fff;border-radius:8px;padding:16px;width:min(720px,95vw);max-height:88vh;overflow:auto}
+  .form{display:grid;grid-template-columns:150px 1fr;gap:6px 10px;align-items:center}.form input,.form select,.form textarea{width:100%}
+  #toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#333;color:#fff;padding:8px 14px;border-radius:5px;display:none;z-index:10;max-width:90vw}
+  #busy{position:fixed;top:0;left:0;height:3px;background:var(--o);width:0;transition:width .4s;z-index:11}
+  .scroll{max-height:70vh;overflow:auto}.legend span{display:inline-flex;align-items:center;gap:4px;margin-right:12px;font-size:12px}
+  .legend i{width:10px;height:10px;display:inline-block}
+  @media print{nav,header,.row{display:none}}
+</style>
+</head>
+<body>
+<div id="busy"></div>
+<header><h1 id="ttl">Сургалтын төлөвлөгөө</h1><span class="me" id="me"></span>
+  <select id="lang" onchange="setLang(this.value)"><option value="mn">MN</option><option value="en">EN</option></select></header>
+<nav id="nav"></nav>
+<main id="main"><p>…</p></main>
+<div id="modal" onclick="if(event.target===this)closeM()"><div class="box" id="mbox"></div></div>
+<div id="toast"></div>
+<script>
+/* ---------- төлөв ---------- */
+const S = { boot: null, lang: 'mn', view: 'home', plan: null, catalog: null, dash: null, checks: null, filt: { year: '', prog: '', status: '' } };
+const COL = ['#1f4e79', '#4e9a06', '#ef6c00', '#8e44ad', '#c62828', '#00838f', '#6d4c41', '#546e7a', '#ad1457', '#9e9d24'];
+const UI = {
+  home: ['Нүүр', 'Dashboard'], plans: ['Төлөвлөгөө', 'Curricula'], catalog: ['Хичээлийн бүртгэл', 'Course catalog'], checks: ['Шалгалт', 'Checks'],
+  compare: ['Харьцуулах', 'Compare'], cohorts: ['Дамжаа', 'Cohorts'], log: ['Түүх', 'History'], admin: ['Хэрэглэгч, тохиргоо', 'Users & settings'],
+  title: ['Сургалтын төлөвлөгөө — Ач АУИС', 'Curriculum — Ach Medical University'], total: ['Нийт БЦ', 'Total credits'], bench: ['Жишиг', 'Benchmark'],
+  diff: ['Зөрүү', 'Difference'], status: ['Төлөв', 'Status'], errors: ['Алдаа', 'Errors'], warnings: ['Анхааруулга', 'Warnings'], add: ['Хичээл нэмэх', 'Add course'],
+  save: ['Хадгалах', 'Save'], cancel: ['Болих', 'Cancel'], del: ['Хасах', 'Remove'], edit: ['Засах', 'Edit'], move: ['Зөөх', 'Move'], check: ['Шалгах', 'Run checks'],
+  pdf: ['PDF', 'PDF'], xlsx: ['Excel татах', 'Download Excel'], code: ['Код', 'Code'], name: ['Нэр', 'Title'], sem: ['Улирал', 'Semester'], credit: ['БЦ', 'Cr'],
+  type: ['Төрөл', 'Type'], group: ['Бүлэг', 'Group'], dept: ['Тэнхим', 'Dept'], reason: ['Шалтгаан', 'Reason'], all: ['Бүгд', 'All'], year: ['Он', 'Year'], program: ['Хөтөлбөр', 'Program']
+};
+const t = k => (UI[k] || [k, k])[S.lang === 'en' ? 1 : 0];
+const tv = (mn, en) => S.lang === 'en' ? (en || '[MN] ' + mn) : mn;   // өгөгдлийн утга
+const esc = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const r2 = x => Math.round(x * 100) / 100;
+const $ = id => document.getElementById(id);
+const isAdmin = () => S.boot.me.role === 'Админ';
+function toast(m, ms) { const e = $('toast'); e.textContent = m; e.style.display = 'block'; clearTimeout(e._t); e._t = setTimeout(() => e.style.display = 'none', ms || 4000); }
+function call(fn, ...args) {
+  $('busy').style.width = '70%';
+  return new Promise((res, rej) => google.script.run.withSuccessHandler(v => { $('busy').style.width = '0'; res(v); })
+    .withFailureHandler(e => { $('busy').style.width = '0'; toast('⚠ ' + (e.message || e), 8000); rej(e); })[fn](...args));
+}
+function openM(html) { $('mbox').innerHTML = html; $('modal').style.display = 'flex'; }
+function closeM() { $('modal').style.display = 'none'; }
+
+/* ---------- эхлэл ---------- */
+call('api_bootstrap').then(b => {
+  S.boot = b; S.lang = b.lang; $('lang').value = b.lang;
+  // i18n хуудаснаас дарж тохируулах (ui.* түлхүүр)
+  Object.keys(b.i18n).forEach(k => { if (k.indexOf('ui.') === 0) UI[k.slice(3)] = [b.i18n[k].mn, b.i18n[k].en]; });
+  $('me').textContent = b.me.email + ' · ' + b.me.role;
+  render();
+});
+function setLang(l) { S.lang = l; call('api_setLang', l); render(); }
+function go(v) { S.view = v; render(); }
+function render() {
+  $('ttl').textContent = t('title');
+  const tabs = ['home', 'plans', 'catalog', 'checks', 'compare', 'cohorts', 'log'].concat(isAdmin() ? ['admin'] : []);
+  $('nav').innerHTML = tabs.map(k => `<button class="${S.view === k ? 'on' : ''}" onclick="go('${k}')">${t(k)}</button>`).join('');
+  ({ home: vHome, plans: vPlans, catalog: vCatalog, checks: vChecks, compare: vCompare, cohorts: vCohorts, log: vLog, admin: vAdmin })[S.view]();
+}
+function statusTag(s) { return `<span class="tag t-${esc(String(s).split(' ')[0])}">${esc(s)}</span>`; }
+function refreshBoot() { return call('api_bootstrap').then(b => { S.boot = b; }); }
+
+/* ---------- Нүүр (дашбоард, 13 үзүүлэлт) ---------- */
+function vHome() {
+  if (!S.dash) { $('main').innerHTML = '<p>…</p>'; call('api_dashboard').then(d => { S.dash = d; vHome(); }); return; }
+  const d = S.dash, f = S.filt;
+  const years = [...new Set(d.plans.map(p => p.year))].sort(), progs = [...new Set(d.plans.map(p => p.abbr))].sort();
+  const plans = d.plans.filter(p => (!f.year || p.year === f.year) && (!f.prog || p.abbr === f.prog) && (!f.status || p.status === f.status));
+  const R = p => d.rows[p.code] || [];   // [code,name,sem,type,group,dept,L,S,P,SS,credit,name_en,rule]
+  const sum = (a, fn) => a.reduce((s, x) => s + fn(x), 0);
+  const comp = p => R(p).filter(r => r[3] === 'Заавал');
+  let h = `<div class="row">${t('year')} <select onchange="S.filt.year=this.value;vHome()"><option value="">${t('all')}</option>${years.map(y => `<option ${f.year === y ? 'selected' : ''}>${y}</option>`).join('')}</select>
+    ${t('program')} <select onchange="S.filt.prog=this.value;vHome()"><option value="">${t('all')}</option>${progs.map(y => `<option ${f.prog === y ? 'selected' : ''}>${y}</option>`).join('')}</select>
+    ${t('status')} <select onchange="S.filt.status=this.value;vHome()"><option value="">${t('all')}</option>${['Төсөл', 'Хянагдаж буй', 'Батлагдсан', 'Архив'].map(y => `<option ${f.status === y ? 'selected' : ''}>${y}</option>`).join('')}</select>
+    <button class="btn" onclick="S.dash=null;vHome()">↻</button></div>`;
+  // 13. өгөгдлийн чанар + 1. нийт БЦ (картууд)
+  h += '<div class="grid">' + plans.map(p => {
+    const c = d.checks[p.code] || { E: 0, W: 0 }, diff = p.bench == null ? null : r2(p.total - p.bench);
+    const en = R(p).length ? Math.round(R(p).filter(r => r[11] && r[11] !== r[1]).length / R(p).length * 100) : 0;
+    return `<div class="pc" onclick="openPlan('${p.code}')"><div>${esc(p.label)} ${statusTag(p.status)}</div>
+      <div class="big">${p.total} <span class="muted">/ ${p.bench == null ? '–' : p.bench}</span> <span class="${diff > 0 ? 'pos' : diff < 0 ? 'neg' : 'ok'}" style="font-size:14px">${diff == null ? '' : (diff > 0 ? '+' : '') + diff}</span></div>
+      <div class="muted">${p.courses} ${S.lang === 'en' ? 'courses' : 'хичээл'} · EN ${en}% · <span class="s-Алдаа">${c.E}</span> ${t('errors')} · <span class="s-Анхааруулга">${c.W}</span> ${t('warnings')}</div></div>`;
+  }).join('') + '</div>';
+  // 1. Нийт БЦ ба жишиг (багана + жишгийн шугам)
+  const maxT = Math.max(1, ...plans.map(p => Math.max(p.total, p.bench || 0)));
+  h += `<div class="card"><b>1. ${t('total')} / ${t('bench')}</b><table>${plans.map(p => `<tr><td style="width:110px">${esc(p.label)}</td><td><div style="position:relative;height:16px">
+    <span class="bar" style="width:${p.total / maxT * 100}%;background:${p.bench != null && p.total > p.bench ? 'var(--o)' : 'var(--b)'}"></span>
+    ${p.bench != null ? `<span style="position:absolute;left:${p.bench / maxT * 100}%;top:-2px;height:20px;border-left:2px dashed #000"></span>` : ''}</div></td><td class="n" style="width:90px">${p.total} / ${p.bench ?? '–'}</td></tr>`).join('')}</table></div>`;
+  // 2, 11. заавал/сонгон, сонгон хангалт
+  h += `<div class="card"><b>2. ${S.lang === 'en' ? 'Compulsory / elective credits' : 'Заавал / сонгон БЦ'} · 11. ${S.lang === 'en' ? 'Elective sufficiency' : 'Сонгон хичээлийн хангалт'}</b><table><tr><th></th><th class="n">${tv('Заавал', 'Compulsory')}</th><th class="n">${tv('Сонгон (боломжит)', 'Elective (available)')}</th><th class="n">${tv('Сонгох шаардлагатай', 'Required')}</th><th class="n">${tv('Хангалт', 'Ratio')}</th></tr>
+    ${plans.map(p => { const el = r2(sum(R(p).filter(r => r[3] === 'Сонгон'), r => r[10])); return `<tr><td>${esc(p.label)}</td><td class="n">${r2(sum(comp(p), r => r[10]))}</td><td class="n">${el}</td><td class="n">${p.reqEl}</td><td class="n ${p.reqEl && el <= p.reqEl ? 'pos' : ''}">${p.reqEl ? r2(el / p.reqEl) + '×' : '–'}</td></tr>`; }).join('')}</table></div>`;
+  // 3. бүлгийн бүтэц
+  const G = ['Ерөнхий суурь', 'Мэргэжлийн суурь', 'Мэргэшүүлэх'], GE = ['General Education', 'Professional Foundation', 'Specialization'];
+  h += `<div class="card"><b>3. ${S.lang === 'en' ? 'Group structure (compulsory credits)' : 'Бүлгийн бүтэц (заавал БЦ)'}</b><div class="legend">${G.map((g, i) => `<span><i style="background:${COL[i]}"></i>${tv(g, GE[i])}</span>`).join('')}</div>
+    <table>${plans.map(p => { const tot = sum(comp(p), r => r[10]) || 1, v = G.map(g => sum(comp(p).filter(r => r[4] === g), r => r[10]));
+      return `<tr><td style="width:110px">${esc(p.label)}</td><td><div class="stack">${v.map((x, i) => `<div title="${G[i]} ${r2(x)} (${Math.round(x / tot * 100)}%)" style="width:${x / tot * 100}%;background:${COL[i]}"></div>`).join('')}</div></td><td class="muted" style="width:200px">${v.map(x => Math.round(x / tot * 100) + '%').join(' / ')}</td></tr>`; }).join('')}</table></div>`;
+  // 4. улирлын ачаалал (шугам)
+  const maxS = Math.max(...plans.map(p => p.maxSem), 1), semC = p => { const a = []; for (let s = 1; s <= p.maxSem; s++) a.push(r2(sum(comp(p).filter(r => r[2] === s), r => r[10]))); return a; };
+  const maxC = Math.max(1, ...plans.flatMap(semC)), W = 700, Hh = 220, px = s => 40 + (s - 1) / Math.max(1, maxS - 1) * (W - 60), py = v => Hh - 25 - v / maxC * (Hh - 40);
+  h += `<div class="card"><b>4. ${S.lang === 'en' ? 'Credits per semester' : 'Улирлын ачаалал (заавал БЦ)'}</b><div class="legend">${plans.map((p, i) => `<span><i style="background:${COL[i % 10]}"></i>${esc(p.label)}</span>`).join('')}</div>
+    <svg viewBox="0 0 ${W} ${Hh}" style="width:100%;max-width:${W}px"><line x1="40" y1="${Hh - 25}" x2="${W - 20}" y2="${Hh - 25}" stroke="#999"/>
+    ${[0, .25, .5, .75, 1].map(k => `<text x="4" y="${py(maxC * k) + 4}" font-size="10">${r2(maxC * k)}</text><line x1="40" x2="${W - 20}" y1="${py(maxC * k)}" y2="${py(maxC * k)}" stroke="#eee"/>`).join('')}
+    ${Array.from({ length: maxS }, (_, i) => `<text x="${px(i + 1) - 3}" y="${Hh - 8}" font-size="10">${i + 1}</text>`).join('')}
+    ${plans.map((p, i) => `<polyline fill="none" stroke="${COL[i % 10]}" stroke-width="2" points="${semC(p).map((v, j) => px(j + 1) + ',' + py(v)).join(' ')}"/>`).join('')}</svg>
+    <table><tr><th></th><th class="n">min</th><th class="n">max</th><th class="n">σ</th></tr>${plans.map(p => { const a = semC(p), m = a.reduce((x, y) => x + y, 0) / a.length; return `<tr><td>${esc(p.label)}</td><td class="n">${Math.min(...a)}</td><td class="n">${Math.max(...a)}</td><td class="n">${r2(Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / a.length))}</td></tr>`; }).join('')}</table></div>`;
+  // 5. цагийн бүтэц, 6. практикийн хувь, 7. хичээлийн тоо
+  const HK = [['Лекц', 'Lecture'], ['Семинар', 'Seminar'], ['Практик', 'Practical'], ['Бие даалт', 'Self-study']];
+  h += `<div class="card"><b>5. ${S.lang === 'en' ? 'Hours structure' : 'Цагийн бүтэц'} · 6. ${S.lang === 'en' ? 'Practical share' : 'Практикийн эзлэх хувь'} · 7. ${S.lang === 'en' ? 'Courses' : 'Хичээлийн тоо'}</b>
+    <div class="legend">${HK.map((k, i) => `<span><i style="background:${COL[i]}"></i>${tv(k[0], k[1])}</span>`).join('')}</div><table><tr><th></th><th style="width:40%"></th><th class="n">${tv('Танхим : БД', 'Contact : self')}</th><th class="n">${tv('Практик %', 'Practical %')}</th><th class="n">${tv('Хичээл', 'Courses')}</th><th class="n">${tv('БЦ/хичээл', 'Cr/course')}</th><th class="n">≤1 ${t('credit')}</th></tr>
+    ${plans.map(p => { const a = comp(p), v = [6, 7, 8, 9].map(k => sum(a, r => r[k])), tot = v.reduce((x, y) => x + y, 0) || 1;
+      return `<tr><td>${esc(p.label)}</td><td><div class="stack">${v.map((x, i) => `<div title="${HK[i][0]} ${x}" style="width:${x / tot * 100}%;background:${COL[i]}"></div>`).join('')}</div></td>
+      <td class="n">${r2((v[0] + v[1] + v[2]) / (v[3] || 1))}</td><td class="n">${Math.round(v[2] / tot * 100)}%</td><td class="n">${R(p).length}</td><td class="n">${r2(sum(R(p), r => r[10]) / (R(p).length || 1))}</td><td class="n">${R(p).filter(r => r[10] <= 1).length}</td></tr>`; }).join('')}</table></div>`;
+  // 8. тэнхимийн ачаалал
+  const dl = {};
+  plans.forEach(p => R(p).forEach(r => { const x = dl[r[5]] = dl[r[5]] || { n: 0, cr: 0, h: 0, pr: new Set() }; x.n++; x.cr += r[10]; x.h += r[6] + r[7] + r[8]; x.pr.add(p.abbr); }));
+  const dmax = Math.max(1, ...Object.values(dl).map(x => x.cr)), dn = {}; d.depts.forEach(x => dn[x.code] = x);
+  h += `<div class="card"><b>8. ${S.lang === 'en' ? 'Department load' : 'Тэнхимийн ачаалал'}</b><table><tr><th>${t('dept')}</th><th></th><th class="n">${tv('Хичээл', 'Courses')}</th><th class="n">${t('credit')}</th><th class="n">${tv('Танхимын цаг', 'Contact h')}</th><th class="n">${tv('Хөтөлбөр', 'Programs')}</th></tr>
+    ${Object.keys(dl).sort((a, b) => dl[b].cr - dl[a].cr).map(k => `<tr><td>${esc(k)} <span class="muted">${esc(dn[k] ? tv(dn[k].mn, dn[k].en) : '')}</span></td><td style="width:30%"><span class="bar" style="width:${dl[k].cr / dmax * 100}%"></span></td><td class="n">${dl[k].n}</td><td class="n">${r2(dl[k].cr)}</td><td class="n">${dl[k].h}</td><td class="n">${dl[k].pr.size}</td></tr>`).join('')}</table></div>`;
+  // 9. нийтлэг хичээл (heatmap, нэг он дотор)
+  const yrs = [...new Set(plans.map(p => p.year))];
+  h += `<div class="card"><b>9. ${S.lang === 'en' ? 'Shared courses between programs' : 'Хөтөлбөр хоорондын нийтлэг хичээл'}</b> <span class="muted">${tv('нүд: хичээлийн тоо / БЦ', 'cell: courses / credits')}</span>`;
+  yrs.forEach(y => {
+    const ps = plans.filter(p => p.year === y), set = p => new Map(R(p).map(r => [r[0], r[10]]));
+    const mx = Math.max(1, ...ps.map(p => R(p).length));
+    h += `<table style="width:auto;margin:6px 0"><tr><th>${y}</th>${ps.map(p => `<th>${esc(p.abbr)}</th>`).join('')}</tr>${ps.map(a => `<tr><th>${esc(a.abbr)}</th>${ps.map(b => {
+      const A = set(a), B = set(b); let n = 0, c = 0; A.forEach((v, k) => { if (B.has(k)) { n++; c += v; } });
+      return `<td class="n" style="background:rgba(31,78,121,${a === b ? 0.05 : n / mx * 1.6})">${n} / ${r2(c)}</td>`; }).join('')}</tr>`).join('')}</table>`;
+  });
+  h += '</div>';
+  // 10. он хоорондын өөрчлөлт
+  const byProg = {}; plans.forEach(p => (byProg[p.abbr] = byProg[p.abbr] || []).push(p));
+  h += `<div class="card"><b>10. ${S.lang === 'en' ? 'Change between years' : 'Он хоорондын өөрчлөлт'}</b> <span class="muted">${tv('код, эс бөгөөс нэрээр тулгав', 'matched by code, then by title')}</span><table><tr><th>${t('program')}</th><th></th><th class="n">${tv('Нэмэгдсэн', 'Added')}</th><th class="n">${tv('Хасагдсан', 'Removed')}</th><th class="n">${tv('Цаг/БЦ/улирал өөрчлөгдсөн', 'Changed')}</th><th class="n">${tv('Өөрчлөгдөөгүй', 'Same')}</th></tr>`;
+  Object.keys(byProg).sort().forEach(k => { const ps = byProg[k].sort((a, b) => a.year.localeCompare(b.year));
+    for (let i = 1; i < ps.length; i++) { const A = R(ps[i - 1]), B = R(ps[i]), used = new Set(); let add = 0, ch = 0, same = 0;
+      B.forEach(b => { const a = A.find(x => x[0] === b[0] && !used.has(x)) || A.find(x => x[1] === b[1] && !used.has(x));
+        if (!a) { add++; return; } used.add(a); if (a[2] !== b[2] || a[10] !== b[10] || a[6] !== b[6] || a[7] !== b[7] || a[8] !== b[8]) ch++; else same++; });
+      h += `<tr><td>${esc(k)}</td><td>${ps[i - 1].year} → ${ps[i].year}</td><td class="n">${add}</td><td class="n">${A.length - used.size}</td><td class="n">${ch}</td><td class="n">${same}</td></tr>`; } });
+  h += '</table></div>';
+  // 12. дамжааны хамрагдалт
+  h += `<div class="card"><b>12. ${S.lang === 'en' ? 'Cohort coverage' : 'Дамжааны хамрагдалт'}</b><table>${plans.map(p => `<tr><td>${esc(p.label)}</td><td>${statusTag(p.status)}</td><td class="n">${d.cohorts[p.code] || 0} ${tv('дамжаа', 'cohorts')}</td></tr>`).join('')}</table></div>`;
+  $('main').innerHTML = h;
+}
+
+/* ---------- Төлөвлөгөө ---------- */
+function vPlans() {
+  if (S.plan) return vPlan();
+  const ps = S.boot.plans;
+  $('main').innerHTML = `<div class="card"><div class="row"><b>${t('plans')}</b>${isAdmin() ? `<button class="btn" onclick="dlgCopy()">+ ${tv('Шинэ төлөвлөгөө', 'New curriculum')}</button>` : ''}</div>
+    <table><tr><th>${t('code')}</th><th>${t('program')}</th><th>${t('year')}</th><th>${t('status')}</th><th class="n">${t('total')}</th><th class="n">${t('bench')}</th><th class="n">${tv('Хичээл', 'Courses')}</th></tr>
+    ${ps.map(p => `<tr style="cursor:pointer" onclick="openPlan('${p.code}')"><td>${esc(p.code)}</td><td>${esc(p.abbr)} — ${esc(tv(p.profession_mn, p.profession_en))}</td><td>${esc(p.year)}</td><td>${statusTag(p.status)}</td><td class="n">${p.total}</td><td class="n">${p.bench ?? ''}</td><td class="n">${p.courses}</td></tr>`).join('')}</table></div>`;
+}
+function openPlan(code) { S.view = 'plans'; call('api_plan', code).then(p => { S.plan = p; render(); }); }
+function reloadPlan() { return call('api_plan', S.plan.plan.code).then(p => { S.plan = p; vPlan(); }); }
+function vPlan() {
+  const P = S.plan, p = P.plan, me = S.boot.me, ed = P.canEdit;
+  const sems = []; for (let s = 1; s <= p.maxSem; s++) sems.push(s);
+  const comp = P.rows.filter(r => r.course_type === 'Заавал'), tot = r2(comp.reduce((a, r) => a + r.credit, 0) + p.reqEl), diff = p.bench == null ? null : r2(tot - p.bench);
+  let wf = '';
+  if (p.status === 'Төсөл' && me.role === 'Админ') wf += `<button class="btn pri" onclick="wfDo('submit')">${tv('Хянуулахаар илгээх', 'Submit for review')}</button> <button class="btn" onclick="copyVer()">${tv('Хуулж шинэ төлөвлөгөө', 'Copy as new')}</button>`;
+  if (p.status === 'Хянагдаж буй' && me.role === 'Хянагч' && !p.reviewed_by) wf += `<button class="btn pri" onclick="wfDo('review')">${tv('Хянаж зөвшөөрөх', 'Approve review')}</button>`;
+  if (p.status === 'Хянагдаж буй' && me.role === 'Батлагч') wf += `<button class="btn pri" onclick="dlgApprove()" ${p.reviewed_by ? '' : 'disabled title="СБЗА-ны дарга хянаагүй"'}>${tv('Батлах', 'Approve')}</button>`;
+  if (p.status === 'Хянагдаж буй' && ['Хянагч', 'Батлагч'].includes(me.role)) wf += ` <button class="btn dan" onclick="wfReturn()">${tv('Буцаах', 'Return')}</button>`;
+  if (p.status === 'Батлагдсан' && me.role === 'Админ') wf += `<button class="btn" onclick="newVersion()">${tv('Шинэ хувилбар', 'New version')}</button>`;
+  let h = `<div class="card"><div class="row"><button class="btn" onclick="S.plan=null;render()">←</button><b style="font-size:17px">${esc(p.code)} · ${esc(p.abbr)} ${esc(tv(p.profession_mn, p.profession_en))}</b> ${statusTag(p.status)}
+    ${p.reviewed_by ? `<span class="muted">✓ ${tv('хянасан', 'reviewed')}: ${esc(p.reviewed_by)}</span>` : ''}${p.decision_no ? `<span class="muted">№ ${esc(p.decision_no)} · ${esc(p.approved_date)}</span>` : ''}</div>
+    <div class="row"><span>${t('total')}: <b>${tot}</b> / ${p.bench ?? '–'} <span class="${diff > 0 ? 'pos' : diff < 0 ? 'neg' : 'ok'}">${diff == null ? '' : (diff > 0 ? '+' : '') + diff}</span></span>
+    <span class="muted">(${tv('заавал', 'compulsory')} ${r2(tot - p.reqEl)} + ${tv('сонгох', 'elective')} ${p.reqEl})</span>
+    ${ed ? `<button class="btn pri" onclick="dlgCourse()">+ ${t('add')}</button>` : (p.status !== 'Төсөл' ? `<span class="muted">🔒 ${tv('Түгжээтэй', 'Locked')}</span>` : '')}
+    <button class="btn" onclick="dlgPdf()">${t('pdf')}</button> ${wf}</div></div>`;
+  sems.forEach(s => {
+    const list = P.rows.filter(r => Number(r.semester) === s), c = r2(list.filter(r => r.course_type === 'Заавал').reduce((a, r) => a + r.credit, 0));
+    h += `<div class="card sem"><h3>${s}-${tv('р улирал', ' semester')} <span class="tag">${c} ${t('credit')}</span>${list.length ? '' : `<span class="pos">${tv('хичээлгүй (B-06)', 'empty (B-06)')}</span>`}</h3>
+      <table><tr><th>${t('code')}</th><th>${t('name')}</th><th class="n">Л</th><th class="n">С</th><th class="n">П</th><th class="n">БД</th><th class="n">${tv('Нийт', 'Total')}</th><th class="n">${t('credit')}</th><th>${t('type')}</th><th>${t('group')}</th><th>${t('dept')}</th>${ed ? '<th></th>' : ''}</tr>
+      ${list.map(r => `<tr><td>${esc(r.course_code)}</td><td>${esc(tv(r.name_mn, r.name_en))}${r.credit_rule ? ` <span class="tag">${esc(r.credit_rule)}</span>` : ''}</td><td class="n">${r.lecture_h}</td><td class="n">${r.seminar_h}</td><td class="n">${r.practice_h}</td><td class="n">${r.self_study_h}</td><td class="n">${r.total_h}</td><td class="n">${r.credit}</td>
+        <td>${esc(r.course_type)}</td><td>${esc(r.course_group)}</td><td>${esc(r.dept_code)}</td>${ed ? `<td style="white-space:nowrap"><button class="btn" onclick="dlgCourse('${r.id}')">${t('edit')}</button> <button class="btn" onclick="dlgMove('${r.id}')">${t('move')}</button> <button class="btn dan" onclick="delCourse('${r.id}')">✕</button></td>` : ''}</tr>`).join('')}</table></div>`;
+  });
+  $('main').innerHTML = h;
+}
+function ensureCatalog() { return S.catalog ? Promise.resolve(S.catalog) : call('api_catalog').then(c => S.catalog = c); }
+function dlgCourse(id) {
+  ensureCatalog().then(cat => {
+    const r = id ? S.plan.rows.find(x => x.id === id) : { semester: 1, lecture_h: 0, seminar_h: 0, practice_h: 0, self_study_h: 0, course_type: 'Заавал', course_group: 'Мэргэжлийн суурь' };
+    const opt = (v, list) => list.map(x => `<option ${String(x) === String(v) ? 'selected' : ''}>${x}</option>`).join('');
+    const st = S.boot.settings;
+    openM(`<h3>${id ? t('edit') : t('add')} · ${esc(S.plan.plan.code)}</h3>
+      <datalist id="cl">${cat.map(c => `<option value="${esc(c.course_code)}">${esc(c.name_mn)}</option>`).join('')}</datalist>
+      <div class="form">
+      <label>${t('code')}</label><input id="f_code" list="cl" value="${esc(r.course_code || '')}" ${id ? 'readonly' : ''} onchange="fillFromCat()">
+      <label>${t('name')} MN</label><input id="f_name_mn" value="${esc(r.name_mn || '')}">
+      <label>${t('name')} EN</label><input id="f_name_en" value="${esc(r.name_en || '')}">
+      <label>${t('sem')}</label><select id="f_semester">${opt(r.semester, Array.from({ length: S.plan.plan.maxSem }, (_, i) => i + 1))}</select>
+      <label>${tv('Лекц / Семинар / Практик / Бие даалт', 'Lecture / Seminar / Practical / Self')}</label>
+      <div style="display:flex;gap:4px">${['lecture_h', 'seminar_h', 'practice_h', 'self_study_h'].map(f => `<input type="number" min="0" step="1" id="f_${f}" value="${r[f]}" oninput="calcCr()">`).join('')}</div>
+      <label>${tv('Кредитийн дүрэм', 'Credit rule')}</label><select id="f_credit_rule" onchange="calcCr()">${opt(r.credit_rule || '', ['', 'Зуны дадлага'])}</select>
+      <label>${tv('Нийт / БЦ', 'Total / credits')}</label><div id="f_calc" class="muted"></div>
+      <label>${t('type')}</label><select id="f_course_type">${opt(r.course_type, ['Заавал', 'Сонгон'])}</select>
+      <label>${t('group')}</label><select id="f_course_group">${opt(r.course_group, ['Ерөнхий суурь', 'Мэргэжлийн суурь', 'Мэргэшүүлэх'])}</select>
+      <label>${t('dept')}</label><select id="f_dept_code">${opt(r.dept_code, S.boot.depts.map(d => d.dept_code))}</select>
+      <label>credit_override</label><input id="f_credit_override" value="${esc(r.credit_override || '')}" placeholder="${tv('хоосон = цагаас бодно', 'blank = from hours')}">
+      <label>${tv('Override тайлбар', 'Override note')}</label><input id="f_credit_override_note" value="${esc(r.credit_override_note || '')}">
+      <label>${t('reason')}</label><input id="f_reason">
+      </div><div id="f_cat" class="warn" style="margin-top:8px"></div>
+      <div class="row" style="margin-top:10px"><button class="btn pri" onclick="saveCourse('${id || ''}')">${t('save')}</button><button class="btn" onclick="closeM()">${t('cancel')}</button></div>`);
+    calcCr(); if (id) fillFromCat(true);
+  });
+}
+function fillFromCat(onlyWarn) {
+  const c = (S.catalog || []).find(x => x.course_code === $('f_code').value.trim().toUpperCase());
+  $('f_cat').textContent = c ? (c.warning || '') : ($('f_code').value ? tv('Бүртгэлд байхгүй код: хадгалахад бүртгэлд шинээр нэмэгдэнэ.', 'New code: will be added to the catalog.') : '');
+  if (!c || onlyWarn) return;
+  ['name_mn', 'name_en', 'lecture_h', 'seminar_h', 'practice_h', 'self_study_h', 'credit_rule', 'course_type', 'course_group', 'dept_code'].forEach(f => { if ($('f_' + f)) $('f_' + f).value = c[f]; });
+  calcCr();
+}
+function calcCr() {
+  const st = S.boot.settings, v = f => Number($('f_' + f).value) || 0, L = v('lecture_h'), Sm = v('seminar_h'), P = v('practice_h'), SS = v('self_study_h');
+  const summer = $('f_credit_rule').value === 'Зуны дадлага';
+  const cr = r2(summer ? P / (st.summer_h_per_credit || 80) : L / (st.lecture_h_per_credit || 16) + (Sm + P) / (st.contact_h_per_credit || 32));
+  const self = summer ? 0 : (st.self_per_lecture_h ?? 2) * L + (st.self_per_contact_h ?? .5) * (Sm + P);
+  $('f_calc').innerHTML = `${L + Sm + P + SS} ${tv('цаг', 'h')} · <b>${cr} ${t('credit')}</b>` + (Math.abs(self - SS) > .001 ? ` · <span class="neg">${tv('бие даалт дүрмээр', 'self-study by rule')} ${self} (L-10)</span>` : '');
+}
+function saveCourse(id) {
+  const o = { id }; ['course_code', 'name_mn', 'name_en', 'semester', 'lecture_h', 'seminar_h', 'practice_h', 'self_study_h', 'credit_rule', 'course_type', 'course_group', 'dept_code', 'credit_override', 'credit_override_note']
+    .forEach(f => o[f] = $('f_' + (f === 'course_code' ? 'code' : f)).value.trim());
+  call('api_saveCourse', S.plan.plan.code, o, $('f_reason').value).then(res => {
+    closeM(); S.catalog = null; S.dash = null;
+    const f = res.findings.filter(x => x.severity !== 'Мэдээлэл');
+    toast(f.length ? '⚠ ' + f.map(x => x.rule + ': ' + x.msg).join(' | ') : '✓ ' + t('save'), f.length ? 12000 : 3000);
+    refreshBoot().then(reloadPlan);
+  });
+}
+function dlgMove(id) {
+  const r = S.plan.rows.find(x => x.id === id);
+  openM(`<h3>${t('move')} ${esc(r.course_code)}</h3><div class="row">${t('sem')} <select id="m_s">${Array.from({ length: S.plan.plan.maxSem }, (_, i) => `<option ${i + 1 == r.semester ? 'selected' : ''}>${i + 1}</option>`).join('')}</select>
+    <input id="m_r" placeholder="${t('reason')}"><button class="btn pri" onclick="call('api_moveCourse',S.plan.plan.code,'${id}',Number($('m_s').value),$('m_r').value).then(()=>{closeM();S.dash=null;refreshBoot().then(reloadPlan)})">${t('save')}</button></div>`);
+}
+function delCourse(id) {
+  const r = S.plan.rows.find(x => x.id === id), why = prompt(`${r.course_code} ${r.name_mn} — ${tv('хасах шалтгаан', 'reason for removal')}:`);
+  if (why === null) return;
+  call('api_deleteCourse', S.plan.plan.code, id, why).then(res => { if (res.warn) toast('⚠ ' + res.warn, 10000); S.dash = null; refreshBoot().then(reloadPlan); });
+}
+function wfDo(a) { call('api_workflow', S.plan.plan.code, a, {}).then(() => { toast('✓'); S.dash = null; refreshBoot().then(reloadPlan); }); }
+function wfReturn() { const why = prompt(tv('Буцаах шалтгаан:', 'Reason:')); if (why) call('api_workflow', S.plan.plan.code, 'return', { reason: why }).then(() => { S.dash = null; refreshBoot().then(reloadPlan); }); }
+function dlgApprove() {
+  openM(`<h3>${tv('Батлах', 'Approve')} ${esc(S.plan.plan.code)}</h3><div class="form"><label>${tv('Тушаалын дугаар', 'Order no.')}</label><input id="a_no">
+    <label>${tv('Батласан огноо', 'Approved date')}</label><input type="date" id="a_d"><label>${tv('Мөрдөж эхлэх огноо', 'Effective date')}</label><input type="date" id="a_e"></div>
+    <div class="row" style="margin-top:10px"><button class="btn pri" onclick="call('api_workflow',S.plan.plan.code,'approve',{decision_no:$('a_no').value,approved_date:$('a_d').value,effective_date:$('a_e').value}).then(()=>{closeM();S.dash=null;refreshBoot().then(reloadPlan)})">${tv('Батлах', 'Approve')}</button><button class="btn" onclick="closeM()">${t('cancel')}</button></div>`);
+}
+function newVersion() { if (confirm(tv('Батлагдсан төлөвлөгөөг Төсөл хувилбар болгон хуулах уу?', 'Copy as a new draft version?'))) call('api_copyPlan', S.plan.plan.code, '', true).then(c => refreshBoot().then(() => openPlan(c))); }
+function copyVer() { dlgCopy(S.plan.plan.code); }
+function dlgCopy(from) {
+  openM(`<h3>${tv('Шинэ төлөвлөгөө (хуулж үүсгэх)', 'New curriculum (copy)')}</h3><div class="form"><label>${tv('Эх', 'From')}</label><select id="c_f">${S.boot.plans.map(p => `<option ${p.code === from ? 'selected' : ''}>${p.code}</option>`).join('')}</select>
+    <label>${t('year')}</label><input id="c_y" type="number" value="${new Date().getFullYear()}"></div>
+    <div class="row" style="margin-top:10px"><button class="btn pri" onclick="call('api_copyPlan',$('c_f').value,$('c_y').value,false).then(c=>{closeM();refreshBoot().then(()=>openPlan(c))})">${t('save')}</button><button class="btn" onclick="closeM()">${t('cancel')}</button></div>`);
+}
+function dlgPdf() {
+  openM(`<h3>PDF · ${esc(S.plan.plan.code)}</h3><div class="form"><label>${t('type')}</label><select id="p_k"><option value="plan">${tv('Сургалтын төлөвлөгөө (албан)', 'Official curriculum')}</option><option value="matrix">${tv('Нэг хуудсан тойм', 'One-page overview')}</option><option value="dept">${tv('Тэнхимээр', 'By department')}</option></select>
+    <label>${tv('Хэл', 'Language')}</label><select id="p_l"><option value="mn">Монгол</option><option value="en">English</option><option value="bi">${tv('Хос хэл', 'Bilingual')}</option></select></div>
+    <div id="p_out" class="muted" style="margin-top:8px"></div><div class="row" style="margin-top:10px"><button class="btn pri" onclick="makePdf()">${tv('Гаргах', 'Generate')}</button><button class="btn" onclick="closeM()">${t('cancel')}</button></div>`);
+}
+function makePdf() {
+  $('p_out').textContent = '…';
+  call('api_pdf', S.plan.plan.code, $('p_k').value, $('p_l').value).then(r => $('p_out').innerHTML = `<a href="${r.url}" target="_blank">${esc(r.name)}</a>` + (r.draft ? ` · ${tv('НООРОГ (батлагдаагүй эсвэл алдаатай)', 'DRAFT (not approved or has errors)')}${r.errors ? ': ' + r.errors + ' ' + t('errors') : ''}` : ''));
+}
+
+/* ---------- Хичээлийн бүртгэл ---------- */
+function vCatalog() {
+  ensureCatalog().then(cat => {
+    const q = (S.catQ || '').toLowerCase(), only = S.catWarn;
+    const list = cat.filter(c => (!only || c.warning) && (!q || (c.course_code + ' ' + c.name_mn + ' ' + c.name_en + ' ' + c.dept_code).toLowerCase().includes(q)));
+    $('main').innerHTML = `<div class="card"><div class="row"><b>${t('catalog')}</b> <input placeholder="🔍" value="${esc(S.catQ || '')}" oninput="S.catQ=this.value;clearTimeout(S._q);S._q=setTimeout(vCatalog,250)">
+      <label><input type="checkbox" ${only ? 'checked' : ''} onchange="S.catWarn=this.checked;vCatalog()"> ${tv('Зөвхөн анхааруулгатай', 'Only with warnings')} (${cat.filter(c => c.warning).length})</label>
+      <span class="muted">${list.length} / ${cat.length}</span>${isAdmin() ? `<button class="btn" onclick="dlgCat()">+ ${tv('Шинэ хичээл', 'New course')}</button>` : ''}
+      <button class="btn" onclick="call('api_xlsxUrl').then(u=>window.open(u))">${t('xlsx')}</button></div>
+      <div class="scroll"><table><tr><th>${t('code')}</th><th>${t('name')}</th><th>${t('dept')}</th><th>${t('group')}</th><th>${t('type')}</th><th class="n">Л/С/П/БД</th><th class="n">${t('credit')}</th><th>${tv('Төлөвлөгөөнд', 'Used in')}</th><th>${tv('Анхааруулга', 'Warning')}</th>${isAdmin() ? '<th></th>' : ''}</tr>
+      ${list.map(c => `<tr><td>${esc(c.course_code)}</td><td>${esc(tv(c.name_mn, c.name_en))}</td><td>${esc(c.dept_code)}</td><td>${esc(c.course_group)}</td><td>${esc(c.course_type)}</td><td class="n">${c.lecture_h}/${c.seminar_h}/${c.practice_h}/${c.self_study_h}</td><td class="n">${c.credit}</td>
+        <td class="muted">${esc(c.used_in)}</td><td class="warn">${esc(c.warning)}</td>${isAdmin() ? `<td><button class="btn" onclick="dlgCat('${esc(c.course_code)}')">${t('edit')}</button></td>` : ''}</tr>`).join('')}</table></div></div>`;
+  });
+}
+function dlgCat(code) {
+  const c = code ? S.catalog.find(x => x.course_code === code) : { lecture_h: 0, seminar_h: 0, practice_h: 0, self_study_h: 0, course_type: 'Заавал', course_group: 'Мэргэжлийн суурь', active: 'тийм' };
+  const opt = (v, l) => l.map(x => `<option ${String(x) === String(v) ? 'selected' : ''}>${x}</option>`).join('');
+  openM(`<h3>${t('catalog')}: ${esc(code || '')}</h3><div class="form">
+    <label>${t('code')}</label><input id="k_course_code" value="${esc(c.course_code || '')}" ${code ? 'readonly' : ''}>
+    <label>${t('name')} MN</label><input id="k_name_mn" value="${esc(c.name_mn || '')}"><label>${t('name')} EN</label><input id="k_name_en" value="${esc(c.name_en || '')}">
+    <label>${t('dept')}</label><select id="k_dept_code">${opt(c.dept_code, S.boot.depts.map(d => d.dept_code))}</select>
+    <label>${t('group')}</label><select id="k_course_group">${opt(c.course_group, ['Ерөнхий суурь', 'Мэргэжлийн суурь', 'Мэргэшүүлэх'])}</select>
+    <label>${t('type')}</label><select id="k_course_type">${opt(c.course_type, ['Заавал', 'Сонгон'])}</select>
+    <label>${tv('Кредитийн дүрэм', 'Credit rule')}</label><select id="k_credit_rule">${opt(c.credit_rule || '', ['', 'Зуны дадлага'])}</select>
+    <label>Л / С / П / БД</label><div style="display:flex;gap:4px">${['lecture_h', 'seminar_h', 'practice_h', 'self_study_h'].map(f => `<input type="number" min="0" id="k_${f}" value="${c[f]}">`).join('')}</div>
+    <label>${tv('Өмнөх холбоо', 'Prerequisites')}</label><input id="k_prereq_codes" value="${esc(c.prereq_codes || '')}" placeholder="BIO101,CHE101">
+    <label>${tv('Тодорхойлолт MN', 'Description MN')}</label><textarea id="k_description_mn" rows="3">${esc(c.description_mn || '')}</textarea>
+    <label>${tv('Тодорхойлолт EN', 'Description EN')}</label><textarea id="k_description_en" rows="3">${esc(c.description_en || '')}</textarea>
+    <label>${tv('Идэвхтэй', 'Active')}</label><select id="k_active">${opt(c.active || 'тийм', ['тийм', 'үгүй'])}</select>
+    <label>${t('reason')}</label><input id="k_reason"></div>
+    ${c.warning ? `<div class="warn" style="margin-top:8px">${esc(c.warning)}</div>` : ''}
+    <p class="muted">${tv('Хадгалахад нэр, цаг, тэнхим, бүлэг, төрөл нь "Төсөл" төлөвтэй бүх төлөвлөгөөнд тусна. Түгжээтэй (батлагдсан) төлөвлөгөөнд тусахгүй.', 'Changes apply to all Draft curricula; locked ones are not changed.')}</p>
+    <div class="row"><button class="btn pri" onclick="saveCat()">${t('save')}</button><button class="btn" onclick="closeM()">${t('cancel')}</button></div>`);
+}
+function saveCat() {
+  const o = {}; ['course_code', 'name_mn', 'name_en', 'dept_code', 'course_group', 'course_type', 'credit_rule', 'lecture_h', 'seminar_h', 'practice_h', 'self_study_h', 'prereq_codes', 'description_mn', 'description_en', 'active'].forEach(f => o[f] = $('k_' + f).value.trim());
+  call('api_saveCatalog', o, $('k_reason').value).then(r => { closeM(); toast(`✓ ${r.updatedRows} ${tv('төлөвлөгөөний мөр шинэчлэгдсэн', 'curriculum rows updated')}`); S.catalog = null; S.dash = null; S.plan = null; refreshBoot().then(vCatalog); });
+}
+
+/* ---------- Шалгалт ---------- */
+function vChecks() {
+  const C = S.checks;
+  let h = `<div class="card"><div class="row"><button class="btn pri" onclick="call('api_checks').then(r=>{S.checks=r;vChecks()})">${t('check')}</button>`;
+  if (C) {
+    const f = S.chkF || '';
+    h += `<span class="s-Алдаа">${C.counts.E} ${t('errors')}</span> · <span class="s-Анхааруулга">${C.counts.W} ${t('warnings')}</span> · <span class="s-Мэдээлэл">${C.counts.I} ${tv('мэдээлэл', 'info')}</span> · ${C.counts.A} ${tv('зөвшөөрсөн', 'accepted')}
+      <select onchange="S.chkF=this.value;vChecks()"><option value="">${t('all')}</option>${['Алдаа', 'Анхааруулга', 'Мэдээлэл'].map(x => `<option ${f === x ? 'selected' : ''}>${x}</option>`).join('')}</select>
+      <input placeholder="🔍" value="${esc(S.chkQ || '')}" oninput="S.chkQ=this.value;clearTimeout(S._c);S._c=setTimeout(vChecks,250)"></div>
+      <div class="scroll"><table><tr><th>ID</th><th>${tv('Түвшин', 'Level')}</th><th>${tv('Хуудас:мөр', 'Sheet:row')}</th><th>${tv('Бичлэг', 'Record')}</th><th>${tv('Тайлбар', 'Message')}</th><th></th></tr>
+      ${C.rows.filter(r => (!f || r.severity === f) && (!S.chkQ || JSON.stringify(r).toLowerCase().includes(S.chkQ.toLowerCase()))).map(r => `<tr style="${r.accepted ? 'opacity:.5' : ''}"><td>${esc(r.rule)}</td><td class="s-${esc(r.severity)}">${esc(r.severity)}</td>
+        <td>${esc(r.sheet)}:${esc(r.row)}</td><td>${r.record && r.record.indexOf(' / ') > 0 ? `<a href="#" onclick="openPlan('${esc(r.record.split(' / ')[0])}');return false">${esc(r.record)}</a>` : esc(r.record)}</td>
+        <td>${esc(S.lang === 'en' ? r.msg_en : r.msg)}${r.accepted ? `<div class="muted">✓ ${esc(r.accepted)}</div>` : ''}</td>
+        <td>${isAdmin() && r.severity !== 'Алдаа' && !r.accepted ? `<button class="btn" onclick="acceptW(${r._row})">${tv('Зөвшөөрөх', 'Accept')}</button>` : ''}</td></tr>`).join('')}</table></div>`;
+  } else h += `<span class="muted">${tv('35 дүрмээр бүх төлөвлөгөөг шалгана.', 'Checks all curricula with 35 rules.')}</span></div>`;
+  $('main').innerHTML = h + '</div>';
+}
+function acceptW(row) { const n = prompt(tv('Зөвшөөрөх тайлбар:', 'Note:')); if (n) call('api_acceptWarning', row, n).then(() => call('api_checks')).then(r => { S.checks = r; vChecks(); }); }
+
+/* ---------- Харьцуулах ---------- */
+function vCompare() {
+  const ps = S.boot.plans, a = S.cmpA || (ps[0] || {}).code, b = S.cmpB || (ps[5] || ps[1] || {}).code;
+  const sel = (id, v) => `<select id="${id}">${ps.map(p => `<option ${p.code === v ? 'selected' : ''} value="${p.code}">${esc(p.code)} ${esc(p.abbr)}</option>`).join('')}</select>`;
+  $('main').innerHTML = `<div class="card"><div class="row">${sel('ca', a)} ↔ ${sel('cb', b)} <button class="btn pri" onclick="S.cmpA=$('ca').value;S.cmpB=$('cb').value;call('api_compare',S.cmpA,S.cmpB).then(r=>{S.cmp=r;vCompare()})">${t('compare')}</button></div>
+    ${S.cmp ? `<p>${esc(S.cmp.a.code)}: ${S.cmp.a.total} ${t('credit')} → ${esc(S.cmp.b.code)}: ${S.cmp.b.total} ${t('credit')} · ${['Нэмэгдсэн', 'Хасагдсан', 'Өөрчлөгдсөн'].map(k => `${k} ${S.cmp.rows.filter(r => r.kind === k).length}`).join(' · ')}</p>
+    <div class="scroll"><table><tr><th></th><th>${t('code')}</th><th>${t('name')}</th><th>${esc(S.cmp.a.code)}</th><th>${esc(S.cmp.b.code)}</th></tr>${S.cmp.rows.map(r => `<tr><td>${esc(r.kind)}</td><td>${esc(r.code)}</td><td>${esc(r.name)}</td><td>${esc(r.a)}</td><td>${esc(r.b)}</td></tr>`).join('')}</table></div>` : ''}</div>`;
+}
+
+/* ---------- Дамжаа ---------- */
+function vCohorts() {
+  call('api_cohorts').then(cs => {
+    const ap = S.boot.plans.filter(p => p.status === 'Батлагдсан');
+    $('main').innerHTML = `<div class="card"><b>${t('cohorts')}</b> <span class="muted">${tv('Зөвхөн Батлагдсан төлөвлөгөө ононо (P-05).', 'Only approved curricula can be assigned (P-05).')}</span><table><tr><th>${tv('Дамжаа', 'Cohort')}</th><th>${tv('Хичээлийн жил', 'Academic year')}</th><th>${t('plans')}</th><th>${t('status')}</th></tr>
+      ${cs.map(c => { const p = S.boot.plans.find(x => x.code === c.curriculum_code); return `<tr><td>${esc(c.cohort_code)}</td><td>${esc(c.academic_year)}</td><td>${isAdmin() ? `<select onchange="call('api_assignCohort',${c._row},this.value).then(vCohorts)"><option>${esc(c.curriculum_code)}</option>${ap.filter(p => p.code !== c.curriculum_code).map(p => `<option>${p.code}</option>`).join('')}</select>` : esc(c.curriculum_code)}</td><td>${p ? statusTag(p.status) : ''}</td></tr>`; }).join('')}</table></div>`;
+  });
+}
+
+/* ---------- Түүх ---------- */
+function vLog() {
+  const f = S.logF || {};
+  call('api_log', f).then(rows => {
+    $('main').innerHTML = `<div class="card"><div class="row"><input id="lu" placeholder="${tv('хэрэглэгч', 'user')}" value="${esc(f.user || '')}"><input id="lt" placeholder="🔍" value="${esc(f.text || '')}"><input id="lf" type="date" value="${esc(f.from || '')}">
+      <button class="btn" onclick="S.logF={user:$('lu').value,text:$('lt').value,from:$('lf').value};vLog()">${tv('Шүүх', 'Filter')}</button></div>
+      <div class="scroll"><table><tr><th>${tv('Огноо', 'Time')}</th><th>${tv('Хэрэглэгч', 'User')}</th><th>${tv('Хуудас', 'Sheet')}</th><th>${tv('Бичлэг', 'Record')}</th><th>${tv('Талбар', 'Field')}</th><th>${tv('Хуучин', 'Old')}</th><th>${tv('Шинэ', 'New')}</th><th>${t('reason')}</th></tr>
+      ${rows.map(r => `<tr><td>${esc(r.ts)}</td><td>${esc(r.user)}</td><td>${esc(r.sheet)}</td><td>${esc(r.record)}</td><td>${esc(r.field)}</td><td>${esc(r.old)}</td><td>${esc(r.nw)}</td><td>${esc(r.reason)}</td></tr>`).join('')}</table></div></div>`;
+  });
+}
+
+/* ---------- Хэрэглэгч, тохиргоо ---------- */
+function vAdmin() {
+  call('api_users').then(us => {
+    const st = S.boot.settings, roles = ['Админ', 'Хянагч', 'Батлагч', 'Хэрэглэгч'];
+    $('main').innerHTML = `<div class="card"><b>${tv('Хэрэглэгчид', 'Users')}</b><table><tr><th>Email</th><th>${tv('Дүр', 'Role')}</th><th></th></tr>
+      ${us.map(u => `<tr><td>${esc(u.email)}</td><td>${esc(u.role)}</td><td><button class="btn dan" onclick="if(confirm('${esc(u.email)}?'))call('api_saveUser',{email:'${esc(u.email)}',role:'${esc(u.role)}',remove:true}).then(vAdmin)">✕</button></td></tr>`).join('')}
+      <tr><td><input id="u_e" placeholder="name@ach.edu.mn" style="width:100%"></td><td><select id="u_r">${roles.map(r => `<option>${r}</option>`).join('')}</select></td>
+      <td><button class="btn pri" onclick="call('api_saveUser',{email:$('u_e').value,role:$('u_r').value}).then(vAdmin)">+</button></td></tr></table>
+      <p class="muted">${tv('Админ: засна, хянуулахаар илгээнэ · Хянагч (СБЗА-ны дарга): хянана · Батлагч (Ректор): батална · Хэрэглэгч: батлагдсаныг харна', 'Admin edits/submits · Reviewer reviews · Approver approves · User views approved')}</p></div>
+      <div class="card"><b>${tv('Тохиргоо', 'Settings')}</b><div class="form" style="max-width:560px">${Object.keys(st).map(k => `<label>${esc(k)}</label><input id="st_${k}" value="${esc(st[k])}">`).join('')}</div>
+      <div class="row" style="margin-top:8px"><button class="btn pri" onclick="saveSt()">${t('save')}</button><button class="btn" onclick="call('api_xlsxUrl').then(u=>window.open(u))">${t('xlsx')}</button>
+      <a class="btn" href="${S.boot.url}" target="_blank">Google Sheet</a></div></div>`;
+  });
+}
+function saveSt() { const o = {}; Object.keys(S.boot.settings).forEach(k => o[k] = $('st_' + k).value); call('api_saveSettings', o).then(s => { S.boot.settings = s; S.dash = null; toast('✓'); }); }
+</script>
+</body>
+</html>

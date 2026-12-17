@@ -1,0 +1,11 @@
+{
+  "name": "achmu-curriculum",
+  "private": true,
+  "description": "Ач АУИС — сургалтын төлөвлөгөөний вэб систем (Google Apps Script)",
+  "scripts": {
+    "test": "node tests/syntax.test.js && node tests/rules.test.js"
+  },
+  "devDependencies": {
+    "@google/clasp": "3.4.1"
+  }
+}
