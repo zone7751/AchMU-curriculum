@@ -78,6 +78,7 @@ function need_(...roles) {
 function api_bootstrap() {
   const me = currentUser_();
   if (!me.role) throw new Error('Бүртгэлгүй хэрэглэгч');
+  if (ss_().getSheetByName('course').getLastRow() < 2) withLock_(() => refreshCourseCatalog_());
   const lang = PropertiesService.getUserProperties().getProperty('lang') || 'mn';
   const i18n = {}; read_('i18n').rows.forEach(o => i18n[s_(o.key)] = { mn: s_(o.mn), en: s_(o.en) });
   return { me, lang, i18n, settings: settings_(), plans: plans_(me), programs: read_('program').rows, depts: read_('department').rows,
@@ -201,6 +202,8 @@ function rowFindings_(code, cc) {
 
 /* ---------- хичээлийн бүртгэл ---------- */
 function api_catalog() {
+  // Бүртгэлийг төлөвлөгөөнүүдтэй тааруулна: шинэ код нэмэгдэж, used_in/анхааруулга шинэчлэгдэнэ (засварласан утга хэвээр)
+  withLock_(() => refreshCourseCatalog_());
   const st = settings_();
   return read_('course').rows.map(r => {
     const o = { course_code: s_(r.course_code), used_in: s_(r.used_in), warning: s_(r.warning) };
