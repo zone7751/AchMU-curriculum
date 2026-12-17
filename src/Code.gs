@@ -7,7 +7,27 @@
 // Эх файлын ID-г нийтийн repo-д хадгалахгүй: Project Settings → Script properties → SOURCE_ID
 const HOURS_PER_CREDIT = 48;
 
+/**
+ * Баазын Spreadsheet. Вэб апп болон trigger-ийн үед getActive() null буцаадаг тул
+ * Sheet нээгдэх бүрт (onOpen) ID-г Script property SPREADSHEET_ID-д хадгалж, түүгээр нээнэ.
+ * ID-г нийтийн repo-д бичихгүй.
+ */
+let SS_ = null;
+function ss_() {
+  if (SS_) return SS_;
+  SS_ = SpreadsheetApp.getActive();
+  if (SS_) return SS_;
+  const id = PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
+  if (!id) throw new Error('Баазын Sheet-ийг нэг удаа нээж (эсвэл Script property SPREADSHEET_ID-г тохируулж) дахин оролдоно уу.');
+  return (SS_ = SpreadsheetApp.openById(id));
+}
+function rememberSpreadsheet_() {
+  const ss = SpreadsheetApp.getActive(), props = PropertiesService.getScriptProperties();
+  if (ss && props.getProperty('SPREADSHEET_ID') !== ss.getId()) props.setProperty('SPREADSHEET_ID', ss.getId());
+}
+
 function onOpen() {
+  try { rememberSpreadsheet_(); } catch (e) { /* simple trigger-т эрх хүрэхгүй бол цэсийн үйлдэл хадгална */ }
   SpreadsheetApp.getUi().createMenu('Бааз')
     .addItem('Шалгах', 'checkAll')
     .addItem('Хичээлийн бүртгэл шинэчлэх', 'refreshCourseCatalog')
@@ -22,7 +42,7 @@ function onOpen() {
 
 /* ---------- Excel татах ---------- */
 function exportXlsx() {
-  const ss = SpreadsheetApp.getActive();
+  const ss = ss_();
   const stamp = Utilities.formatDate(new Date(), ss.getSpreadsheetTimeZone(), 'yyyy-MM-dd_HHmm');
   const url = 'https://docs.google.com/spreadsheets/d/' + ss.getId() + '/export?format=xlsx';
   const html = HtmlService.createHtmlOutput(
@@ -39,11 +59,12 @@ const COURSE_HEAD = ['course_code', 'name_mn', 'name_en', 'dept_code', 'course_g
   'prereq_codes', 'description_mn', 'description_en', 'active', 'used_in', 'warning'];
 
 function refreshCourseCatalog() {
+  rememberSpreadsheet_();
   const res = refreshCourseCatalog_();
-  SpreadsheetApp.getActive().toast(`${res.length} хичээл, ${res.filter(r => r[18]).length} хичээлд анхааруулга`, 'Хичээлийн бүртгэл');
+  ss_().toast(`${res.length} хичээл, ${res.filter(r => r[18]).length} хичээлд анхааруулга`, 'Хичээлийн бүртгэл');
 }
 function refreshCourseCatalog_() {
-  const ss = SpreadsheetApp.getActive();
+  const ss = ss_();
   const vals = n => ss.getSheetByName(n).getDataRange().getValues();
   const sh = ss.getSheetByName('course');
   const res = buildCatalog_(vals('curriculum_course'), vals('curriculum'), vals('program'), sh.getDataRange().getValues(), settings_());
@@ -59,7 +80,7 @@ function refreshCourseCatalog_() {
 
 function settings_() {
   const s = {};
-  SpreadsheetApp.getActive().getSheetByName('settings').getDataRange().getValues().slice(1)
+  ss_().getSheetByName('settings').getDataRange().getValues().slice(1)
     .forEach(r => { if (String(r[0]).trim()) s[String(r[0]).trim()] = r[1]; });
   return s;
 }
@@ -392,20 +413,21 @@ function runChecks_(D, st) {
 
 /** Цэснээс: бүх шалгалт → check_result. Зөвшөөрсөн (accepted_note бөглөсөн) анхааруулга хадгалагдана. */
 function checkAll() {
-  const ss = SpreadsheetApp.getActive();
+  rememberSpreadsheet_();
+  const ss = ss_();
   const res = runAllChecks_();
   ss.setActiveSheet(ss.getSheetByName('check_result'));
   ss.toast(`Алдаа ${res.E}, Анхааруулга ${res.W}, Мэдээлэл ${res.I}` + (res.A ? `, зөвшөөрсөн ${res.A}` : ''), 'Шалгалт');
 }
 function runAllChecks_() {
-  const ss = SpreadsheetApp.getActive(), D = {};
+  const ss = ss_(), D = {};
   ['program', 'curriculum', 'department', 'curriculum_course', 'cohort', 'course', 'change_log', 'user']
     .forEach(n => { const sh = ss.getSheetByName(n); D[n] = sh ? sh.getDataRange().getValues() : [[]]; });
   return writeCheckResult_(runChecks_(D, settings_()));
 }
 
 function writeCheckResult_(found) {
-  const ss = SpreadsheetApp.getActive(), sh = ss.getSheetByName('check_result');
+  const ss = ss_(), sh = ss.getSheetByName('check_result');
   const head = ['rule_id', 'severity', 'sheet', 'row', 'record', 'message_mn', 'message_en', 'checked_at', 'accepted_note'];
   const old = sh.getDataRange().getValues(), oi = {};
   (old[0] || []).forEach((h, i) => oi[h] = i);
@@ -437,7 +459,7 @@ function writeCheckResult_(found) {
 function installNightlyCheck() {
   ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'nightlyCheck').forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('nightlyCheck').timeBased().everyDays(1).atHour(2).create();
-  SpreadsheetApp.getActive().toast('Шөнө бүр 02:00-д шалгана', 'Шалгалт');
+  ss_().toast('Шөнө бүр 02:00-д шалгана', 'Шалгалт');
 }
 function nightlyCheck() {
   const props = PropertiesService.getDocumentProperties();
@@ -445,7 +467,7 @@ function nightlyCheck() {
   const res = runAllChecks_();
   props.setProperty('lastErrors', String(res.E));
   if (res.E > prev) {
-    const ss = SpreadsheetApp.getActive();
+    const ss = ss_();
     const admins = table_(ss.getSheetByName('user').getDataRange().getValues());
     const to = admins.rows.filter(o => admins.gs(o, 'role') === 'Админ').map(o => admins.gs(o, 'email')).filter(Boolean);
     if (to.length) MailApp.sendEmail(to.join(','), 'Сургалтын төлөвлөгөө: шинэ алдаа ' + (res.E - prev),
@@ -475,7 +497,7 @@ function importFromSource() {
   const ccRight = all.map(r => [r[12], r[13], r[14], r[6]].map(t)); // N:Q
   const coh = get('Lav-SD').filter(r => String(r[0]).trim()).map(r => [t(r[0]), '2026-2027', t(r[1])]);
 
-  const ss = SpreadsheetApp.getActive();
+  const ss = ss_();
   const write = (name, col, data, textCols) => {
     const sh = ss.getSheetByName(name);
     if (!data.length) return;

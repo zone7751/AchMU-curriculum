@@ -18,7 +18,6 @@ function doGet() {
 }
 
 /* ---------- өгөгдлийн туслах ---------- */
-function ss_() { return SpreadsheetApp.getActive(); }
 function read_(name) {
   const sh = ss_().getSheetByName(name), v = sh.getDataRange().getValues(), head = v[0].map(h => String(h).trim());
   const rows = [];
@@ -389,7 +388,7 @@ function api_saveSettings(obj) {
 function installBackup() {
   ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'dailyBackup').forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('dailyBackup').timeBased().everyDays(1).atHour(3).create();
-  SpreadsheetApp.getActive().toast('Өдөр бүр 03:00-д нөөц хуулбар авна', 'Нөөц');
+  ss_().toast('Өдөр бүр 03:00-д нөөц хуулбар авна', 'Нөөц');
 }
 function dailyBackup() {
   const file = DriveApp.getFileById(ss_().getId()), parent = file.getParents().hasNext() ? file.getParents().next() : DriveApp.getRootFolder();
