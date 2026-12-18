@@ -3,7 +3,8 @@
   "private": true,
   "description": "Ач АУИС — сургалтын төлөвлөгөөний вэб систем (Google Apps Script)",
   "scripts": {
-    "test": "node tests/syntax.test.js && node tests/rules.test.js"
+    "test": "node tests/syntax.test.js && node tests/rules.test.js && npm run test:committee",
+    "test:committee": "node committee/tests/syntax.test.js && node committee/tests/logic.test.js && node committee/tests/flow.test.js"
   },
   "devDependencies": {
     "@google/clasp": "3.4.1"

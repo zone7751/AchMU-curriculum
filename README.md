@@ -12,6 +12,7 @@
 | `src/Index.html` | Вэб интерфейс |
 | `src/appsscript.json` | Apps Script манифест (V8, вэб апп: домэйн доторх хэрэглэгч) |
 | `tests/` | `npm test`: синтакс + 35 дүрмийн туршилт |
+| `committee/` | Хөтөлбөрийн хорооны систем (тусдаа Apps Script төсөл). [committee/README.md](committee/README.md) |
 
 ## Автомат deploy (GitHub Actions + clasp)
 
