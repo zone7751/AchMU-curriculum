@@ -391,10 +391,33 @@ function vAdmin() {
       <tr><td><input id="u_e" placeholder="name@ach.edu.mn" style="width:100%"></td><td><select id="u_r">${roles.map(r => `<option>${r}</option>`).join('')}</select></td>
       <td><button class="btn pri" onclick="call('api_saveUser',{email:$('u_e').value,role:$('u_r').value}).then(vAdmin)">+</button></td></tr></table>
       <p class="muted">${tv('Админ: засна, хянуулахаар илгээнэ · Хянагч (СБЗА-ны дарга): хянана · Батлагч (Ректор): батална · Хэрэглэгч: батлагдсаныг харна', 'Admin edits/submits · Reviewer reviews · Approver approves · User views approved')}</p></div>
-      <div class="card"><b>${tv('Тохиргоо', 'Settings')}</b><div class="form" style="max-width:560px">${Object.keys(st).map(k => `<label>${esc(k)}</label><input id="st_${k}" value="${esc(st[k])}">`).join('')}</div>
+      <div class="card"><b>${tv('Тохиргоо', 'Settings')}</b>${settingsForm(st)}
       <div class="row" style="margin-top:8px"><button class="btn pri" onclick="saveSt()">${t('save')}</button><button class="btn" onclick="call('api_xlsxUrl').then(u=>window.open(u))">${t('xlsx')}</button>
       <a class="btn" href="${S.boot.url}" target="_blank">Google Sheet</a></div></div>`;
   });
+}
+/* Тохиргооны нэр, тайлбар (хэл бүрээр), төрөл, дараалал */
+const ST_META = [
+  ['lecture_h_per_credit', 'Лекцийн цаг = 1 БЦ', 'Lecture hours per credit', 'num', 'Хэдэн цаг лекц 1 кредит болох', 'Lecture hours that make 1 credit'],
+  ['contact_h_per_credit', 'Семинар, дадлага, лабын цаг = 1 БЦ', 'Seminar/practical hours per credit', 'num', 'Хэдэн цаг семинар/дадлага/лаб 1 кредит болох', 'Seminar/practical/lab hours that make 1 credit'],
+  ['summer_h_per_credit', 'Зуны дадлагын цаг = 1 БЦ', 'Summer practice hours per credit', 'num', 'Зуны дадлагад бие даалт байхгүй', 'No self-study in summer practice'],
+  ['self_per_lecture_h', '1 цаг лекцэд ногдох бие даалт (цаг)', 'Self-study per lecture hour', 'num', 'Ихэвчлэн 2', 'Usually 2'],
+  ['self_per_contact_h', '1 цаг семинар/дадлагад ногдох бие даалт (цаг)', 'Self-study per seminar/practical hour', 'num', 'Ихэвчлэн 0.5', 'Usually 0.5'],
+  ['max_course_credits', 'Нэг хичээлийн дээд БЦ', 'Max credits per course', 'num', 'Үүнээс их бол анхааруулна (L-09). Зуны дадлагад хамаарахгүй', 'Warns above this (L-09); not for summer practice'],
+  ['min_credits_per_semester', 'Улирлын доод БЦ', 'Min credits per semester', 'opt', 'Хоосон бол хязгааргүй (B-03)', 'Blank = no limit (B-03)'],
+  ['max_credits_per_semester', 'Улирлын дээд БЦ', 'Max credits per semester', 'opt', 'Хоосон бол хязгааргүй (B-03)', 'Blank = no limit (B-03)'],
+  ['benchmark_tolerance', 'Жишгээс зөвшөөрөх илүү БЦ', 'Allowed credits above benchmark', 'num', 'Нийт БЦ жишгээс үүнээс их илүү бол анхааруулна (B-01)', 'Warns if total exceeds benchmark by more (B-01)'],
+  ['show_prerequisites', 'Өмнөх холбоог PDF, тайланд харуулах', 'Show prerequisites in PDF/reports', 'yn', '', '']
+];
+function settingsForm(st) {
+  const known = ST_META.map(m => m[0]), extra = Object.keys(st).filter(k => !known.includes(k)).map(k => [k, k, k, 'opt', '', '']);
+  return '<div style="max-width:620px">' + ST_META.filter(m => m[0] in st).concat(extra).map(([k, mn, en, type, hmn, hen]) => {
+    const v = st[k], hint = tv(hmn, hen);
+    const input = type === 'yn'
+      ? `<select id="st_${k}">${[['тийм', tv('Тийм', 'Yes')], ['үгүй', tv('Үгүй', 'No')]].map(([val, lb]) => `<option value="${val}" ${String(v) === val ? 'selected' : ''}>${lb}</option>`).join('')}</select>`
+      : `<input id="st_${k}" type="number" step="any" min="0" value="${esc(v)}" ${type === 'opt' ? `placeholder="${tv('хязгааргүй', 'no limit')}"` : ''} style="width:120px">`;
+    return `<div style="padding:8px 0;border-bottom:1px solid #eee"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><label for="st_${k}"><b>${esc(tv(mn, en))}</b></label>${input}</div>${hint ? `<div class="muted">${esc(hint)}</div>` : ''}</div>`;
+  }).join('') + '</div>';
 }
 function saveSt() { const o = {}; Object.keys(S.boot.settings).forEach(k => o[k] = $('st_' + k).value); call('api_saveSettings', o).then(s => { S.boot.settings = s; S.dash = null; toast('✓'); }); }
 </script>
