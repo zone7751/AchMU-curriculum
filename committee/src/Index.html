@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<style>
+  :root{--b:#1f4e79;--bl:#e8eef5;--g:#2e7d32;--r:#c62828;--o:#ef6c00;--mut:#666;--line:#d0d7de}
+  *{box-sizing:border-box}body{margin:0;font-family:'Noto Sans',Arial,sans-serif;font-size:14px;color:#1b1b1b;background:#f6f8fa}
+  header{background:var(--b);color:#fff;display:flex;align-items:center;gap:16px;padding:8px 16px;flex-wrap:wrap}
+  header h1{font-size:16px;margin:0;flex:1}header .me{font-size:12px;opacity:.9}
+  nav{display:flex;gap:2px;background:#fff;border-bottom:1px solid var(--line);padding:0 8px;flex-wrap:wrap}
+  nav button{border:0;background:none;padding:10px 14px;cursor:pointer;font-size:14px;border-bottom:3px solid transparent}
+  nav button.on{border-bottom-color:var(--b);color:var(--b);font-weight:600}
+  main{padding:16px;max-width:1300px;margin:auto}
+  .card{background:#fff;border:1px solid var(--line);border-radius:6px;padding:12px;margin-bottom:12px}
+  .card h3{margin:0 0 8px;font-size:15px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+  table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #eee;padding:5px 6px;text-align:left;vertical-align:top}
+  th{background:var(--bl)}tr.click{cursor:pointer}tr.click:hover{background:#f3f7fb}
+  .tag{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;background:#eee;white-space:nowrap}
+  .tag.y{background:#fff3cd}.tag.b{background:#cfe2ff}.tag.g{background:#d1e7dd}.tag.r{background:#f8d7da}.tag.x{background:#e2e3e5}
+  button.btn,select,input,textarea{font:inherit;padding:5px 9px;border:1px solid #bbb;border-radius:4px;background:#fff}
+  button.btn{cursor:pointer}button.pri{background:var(--b);color:#fff;border-color:var(--b)}button.dan{color:var(--r)}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+  .muted{color:var(--mut);font-size:12px}.late{color:var(--r);font-weight:600}.ok{color:var(--g)}
+  #modal{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;align-items:flex-start;justify-content:center;padding-top:4vh;z-index:9}
+  #modal .box{background:#fff;border-radius:8px;padding:16px;width:min(860px,96vw);max-height:90vh;overflow:auto}
+  .form{display:grid;grid-template-columns:190px 1fr;gap:6px 10px;align-items:start}.form input,.form select,.form textarea{width:100%}
+  .form textarea{min-height:60px}.kv{display:grid;grid-template-columns:190px 1fr;gap:4px 10px}.kv div:nth-child(odd){color:var(--mut)}
+  .pre{white-space:pre-wrap}
+  #toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#333;color:#fff;padding:8px 14px;border-radius:5px;display:none;z-index:10;max-width:90vw}
+  #busy{position:fixed;top:0;left:0;height:3px;background:var(--o);width:0;transition:width .4s;z-index:11}
+</style>
+</head>
+<body>
+<div id="busy"></div>
+<header><h1 id="ttl">Хөтөлбөрийн хороо</h1><span class="me" id="me"></span>
+  <select id="lang" onchange="setLang(this.value)"><option value="mn">MN</option><option value="en">EN</option></select></header>
+<nav id="nav"></nav>
+<main id="main"><p>…</p></main>
+<div id="modal" onclick="if(event.target===this)closeM()"><div class="box" id="mbox"></div></div>
+<div id="toast"></div>
+<script>
+const S = { boot: null, lang: 'mn', view: 'home', filt: { committee: '', status: '' } };
+const UI = {
+  title: ['Хөтөлбөрийн хороо — Ач АУИС', 'Curriculum Committee — Ach Medical University'],
+  home: ['Нүүр', 'Home'], proposals: ['Саналууд', 'Proposals'], meetings: ['Хурал', 'Meetings'], decisions: ['Шийдвэр, даалгавар', 'Decisions'],
+  committees: ['Хороод, гишүүд', 'Committees & members'], log: ['Түүх', 'History'],
+  toReview: ['Миний хянах санал', 'Proposals for me to review'], toAssign: ['Хянагч томилох санал', 'Proposals awaiting a reviewer'],
+  ready: ['Хуралд оруулах санал', 'Ready for a meeting'], myDrafts: ['Миний ноорог, буцаасан санал', 'My drafts and returned proposals'],
+  upcoming: ['Төлөвлөсөн хурал', 'Planned meetings'], myTasks: ['Миний даалгавар', 'My action items'], overdue: ['Хугацаа хэтэрсэн', 'Overdue'],
+  none: ['Байхгүй', 'None'], newP: ['Шинэ санал', 'New proposal'], newM: ['Шинэ хурал', 'New meeting'], save: ['Хадгалах', 'Save'], cancel: ['Хаах', 'Close'],
+  no: ['Дугаар', 'No.'], type: ['Төрөл', 'Type'], committee: ['Хороо', 'Committee'], title2: ['Гарчиг', 'Title'], status: ['Төлөв', 'Status'],
+  program: ['Хөтөлбөр (индекс, таслалаар)', 'Programs (index, comma-separated)'], courses: ['Хичээлийн код (таслалаар)', 'Course codes (comma-separated)'],
+  current: ['Одоогийн байдал', 'Current state'], change: ['Санал болгож буй өөрчлөлт', 'Proposed change'], rationale: ['Үндэслэл', 'Rationale'],
+  creditImpact: ['Нийт кредитэд нөлөө (±БЦ)', 'Total credit impact (±cr)'], ploImpact: ['PLO-д үзүүлэх нөлөө', 'Impact on PLOs'],
+  attach: ['Хавсралт (Drive холбоос)', 'Attachments (Drive links)'], escalate: ['Үндсэн хороонд шууд хамаарах', 'Main committee matter'],
+  submitter: ['Санал гаргагч', 'Submitted by'], reviewer: ['Хянагч', 'Reviewer'], reviewNote: ['Хянагчийн дүгнэлт', 'Reviewer opinion'],
+  returnNote: ['Буцаасан шалтгаан', 'Return reason'], meeting: ['Хурал', 'Meeting'], proposal: ['Санал', 'Proposal'], decision: ['Шийдвэр', 'Decision'],
+  submit: ['Ирүүлэх', 'Submit'], assign: ['Хянагч томилох', 'Assign reviewer'], review: ['Дүгнэлт өгөх', 'Give opinion'], ret: ['Буцаах', 'Return'],
+  del: ['Устгах', 'Delete'], edit: ['Засах', 'Edit'], history: ['Түүх', 'History'], all: ['Бүгд', 'All'],
+  date: ['Огноо', 'Date'], time: ['Цаг', 'Time'], place: ['Байршил', 'Place'], agenda: ['Хэлэлцэх асуудал', 'Agenda'], attendance: ['Ирц', 'Attendance'],
+  quorum: ['Ирц', 'Quorum'], summary: ['Хэлэлцүүлэг (товч)', 'Discussion (summary)'], vFor: ['Зөвшөөрсөн', 'For'], vAgainst: ['Татгалзсан', 'Against'],
+  vAbstain: ['Түдгэлзсэн', 'Abstain'], outcome: ['Үр дүн', 'Outcome'], notes: ['Бусад тэмдэглэл', 'Other notes'], saveMin: ['Тэмдэглэл хадгалах', 'Save minutes'],
+  closeM: ['Хурлыг хаах, шийдвэр гаргах', 'Close meeting & issue decisions'], cancelM: ['Хурал цуцлах', 'Cancel meeting'], setAgenda: ['Асуудал тогтоох', 'Set agenda'],
+  pdfMin: ['Тэмдэглэл PDF', 'Minutes PDF'], pdfDec: ['Шийдвэр PDF', 'Decision PDF'], owner: ['Хариуцагч', 'Responsible'], due: ['Хугацаа', 'Due'],
+  evidence: ['Хэрэгжилтийн нотолгоо', 'Evidence'], done: ['Хэрэгжсэн гэж тэмдэглэх', 'Mark done'], closeD: ['Хаах', 'Close'], reopen: ['Дахин нээх', 'Reopen'],
+  text: ['Шийдвэрийн агуулга', 'Resolution'], textEn: ['Агуулга (EN)', 'Resolution (EN)'], members: ['Гишүүд', 'Members'], name: ['Нэр', 'Name'],
+  email: ['Мэйл', 'Email'], role: ['Дүр', 'Role'], position: ['Албан тушаал', 'Position'], start: ['Эхлэх', 'Start'], end: ['Дуусах', 'End'],
+  addMember: ['Гишүүн нэмэх', 'Add member'], quorumPct: ['Ирцийн босго %', 'Quorum %'], users: ['Админ эрхтэй хэрэглэгчид', 'Administrators'],
+  settings: ['Тохиргоо', 'Settings'], reason: ['Шалтгаан', 'Reason'], refErr: ['Сургалтын төлөвлөгөөний бааз', 'Curriculum database']
+};
+const t = k => (UI[k] || [k, k])[S.lang === 'en' ? 1 : 0];
+const EN = { 'Ноорог': 'Draft', 'Ирүүлсэн': 'Submitted', 'Хянагдаж буй': 'Under review', 'Хэлэлцэхэд бэлэн': 'Ready', 'Буцаасан': 'Returned',
+  'Дэмжсэн': 'Supported', 'Татгалзсан': 'Rejected', 'Төлөвлөсөн': 'Planned', 'Болсон': 'Held', 'Цуцалсан': 'Cancelled', 'Хойшлуулсан': 'Postponed',
+  'Үндсэн хороонд шилжсэн': 'Referred to main', 'Хэрэгжүүлж буй': 'In progress', 'Хэрэгжсэн': 'Done', 'Хаагдсан': 'Closed', 'Ирсэн': 'Present',
+  'Чөлөөтэй': 'Excused', 'Тасалсан': 'Absent', 'ахлагч': 'chair', 'нарийн бичиг': 'secretary', 'гишүүн': 'member',
+  'Хичээл нэмэх': 'Add course', 'Хичээл хасах': 'Remove course', 'Кредит/цаг өөрчлөх': 'Change credits/hours', 'Улирал өөрчлөх': 'Change semester',
+  'Хичээлийн хөтөлбөр шинэчлэх': 'Update syllabus', 'Шинэ хөтөлбөр': 'New program', 'Бусад': 'Other', 'тийм': 'yes', 'үгүй': 'no' };
+const tv = v => S.lang === 'en' ? (EN[v] || v) : v;
+const COLOR = { 'Ноорог': 'x', 'Ирүүлсэн': 'y', 'Хянагдаж буй': 'b', 'Хэлэлцэхэд бэлэн': 'b', 'Буцаасан': 'r', 'Дэмжсэн': 'g', 'Татгалзсан': 'r',
+  'Төлөвлөсөн': 'y', 'Болсон': 'g', 'Цуцалсан': 'x', 'Хэрэгжүүлж буй': 'y', 'Хэрэгжсэн': 'b', 'Хаагдсан': 'g' };
+const tag = s => `<span class="tag ${COLOR[s] || ''}">${esc(tv(s))}</span>`;
+const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const $ = id => document.getElementById(id);
+const isAdmin = () => S.boot.me.sysRole === 'Админ';
+const officer = c => isAdmin() || ['ахлагч', 'нарийн бичиг'].includes(S.boot.roles[c]);
+const comName = id => { const c = S.boot.committees.find(x => x.committee_id === id); return c ? (S.lang === 'en' ? c.name_en || c.name_mn : c.name_mn) : id; };
+const val = id => $(id) ? $(id).value : undefined;
+function toast(m, ms) { const e = $('toast'); e.textContent = m; e.style.display = 'block'; clearTimeout(e._t); e._t = setTimeout(() => e.style.display = 'none', ms || 4000); }
+function call(fn, ...args) {
+  $('busy').style.width = '70%';
+  return new Promise((res, rej) => google.script.run.withSuccessHandler(v => { $('busy').style.width = '0'; res(v); })
+    .withFailureHandler(e => { $('busy').style.width = '0'; toast('⚠ ' + (e.message || e), 9000); rej(e); })[fn](...args));
+}
+function openM(html) { $('mbox').innerHTML = html; $('modal').style.display = 'flex'; }
+function closeM() { $('modal').style.display = 'none'; }
+function sel(id, opts, cur, blank) { return `<select id="${id}">${blank ? '<option value=""></option>' : ''}${opts.map(o => { const [v, l] = Array.isArray(o) ? o : [o, tv(o)]; return `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(l)}</option>`; }).join('')}</select>`; }
+const comOpts = () => S.boot.committees.map(c => [c.committee_id, c.committee_id + ' · ' + comName(c.committee_id)]);
+
+call('api_bootstrap').then(b => {
+  S.boot = b; S.lang = b.lang; $('lang').value = b.lang;
+  $('me').textContent = b.me.email + ' · ' + b.me.sysRole + Object.keys(b.roles).map(c => ` · ${c}: ${b.roles[c]}`).join('');
+  if (b.ref.error) toast(b.ref.error, 9000);
+  render();
+});
+function setLang(l) { S.lang = l; call('api_setLang', l); render(); }
+function go(v) { S.view = v; render(); }
+function render() {
+  $('ttl').textContent = t('title');
+  const tabs = ['home', 'proposals', 'meetings', 'decisions', 'committees'].concat(isAdmin() ? ['log'] : []);
+  $('nav').innerHTML = tabs.map(k => `<button class="${S.view === k ? 'on' : ''}" onclick="go('${k}')">${t(k)}</button>`).join('');
+  $('main').innerHTML = '<p>…</p>';
+  ({ home: vHome, proposals: vProposals, meetings: vMeetings, decisions: vDecisions, committees: vCommittees, log: vLog })[S.view]();
+}
+
+/* ---------- Нүүр ---------- */
+function pRows(list) {
+  if (!list.length) return `<p class="muted">${t('none')}</p>`;
+  return `<table>${list.map(p => `<tr class="click" onclick="openP('${esc(p.proposal_no)}')"><td>${esc(p.proposal_no)}</td><td>${esc(p.title)}</td><td>${esc(p.committee_id)}</td><td>${tag(p.status)}</td></tr>`).join('')}</table>`;
+}
+function dRows(list, today) {
+  if (!list.length) return `<p class="muted">${t('none')}</p>`;
+  return `<table>${list.map(d => `<tr class="click" onclick="openD('${esc(d.decision_no)}')"><td>${esc(d.decision_no)}</td><td>${esc(d.text_mn).slice(0, 90)}</td><td class="${d.due_date && d.due_date < today && d.status === 'Хэрэгжүүлж буй' ? 'late' : ''}">${esc(d.due_date)}</td><td>${esc(d.owner)}</td></tr>`).join('')}</table>`;
+}
+function vHome() {
+  call('api_home').then(h => {
+    const card = (k, body) => `<div class="card"><h3>${t(k)}</h3>${body}</div>`;
+    $('main').innerHTML = `<div class="row"><button class="btn pri" onclick="editP()">+ ${t('newP')}</button></div><div class="grid">
+      ${card('toReview', pRows(h.toReview))}${card('toAssign', pRows(h.toAssign))}${card('ready', pRows(h.ready))}${card('myDrafts', pRows(h.myDrafts))}
+      ${card('upcoming', h.meetings.length ? `<table>${h.meetings.map(m => `<tr class="click" onclick="openMeeting('${esc(m.meeting_no)}')"><td>${esc(m.meeting_no)}</td><td>${esc(m.date)} ${esc(m.time)}</td><td>${esc(m.place)}</td></tr>`).join('')}</table>` : `<p class="muted">${t('none')}</p>`)}
+      ${card('myTasks', dRows(h.myTasks, h.today))}${card('overdue', dRows(h.overdue, h.today))}</div>`;
+  });
+}
+
+/* ---------- Саналууд ---------- */
+function vProposals() {
+  call('api_proposals').then(list => {
+    S.plist = list; const f = S.filt;
+    const rows = list.filter(p => (!f.committee || p.committee_id === f.committee) && (!f.status || p.status === f.status)).sort((a, b) => a.proposal_no < b.proposal_no ? 1 : -1);
+    $('main').innerHTML = `<div class="row"><button class="btn pri" onclick="editP()">+ ${t('newP')}</button>
+      ${t('committee')} <select onchange="S.filt.committee=this.value;vProposals()"><option value="">${t('all')}</option>${comOpts().map(([v, l]) => `<option value="${v}" ${f.committee === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+      ${t('status')} <select onchange="S.filt.status=this.value;vProposals()"><option value="">${t('all')}</option>${Object.values(S.boot.P).map(s => `<option value="${s}" ${f.status === s ? 'selected' : ''}>${esc(tv(s))}</option>`).join('')}</select></div>
+      <div class="card"><table><tr><th>${t('no')}</th><th>${t('title2')}</th><th>${t('type')}</th><th>${t('committee')}</th><th>${t('submitter')}</th><th>${t('status')}</th></tr>
+      ${rows.map(p => `<tr class="click" onclick="openP('${esc(p.proposal_no)}')"><td>${esc(p.proposal_no)}</td><td>${esc(p.title)}</td><td>${esc(tv(p.type))}</td><td>${esc(p.committee_id)}</td><td>${esc(p.submitted_by)}</td><td>${tag(p.status)}</td></tr>`).join('')}</table></div>`;
+  });
+}
+function editP(p) {
+  p = p || { committee_id: Object.keys(S.boot.roles)[0] || S.boot.main, escalate: 'үгүй' };
+  const progs = S.boot.ref.programs.map(x => x.program_index + ' ' + x.abbr).join(', ');
+  openM(`<h3>${p.proposal_no ? esc(p.proposal_no) : t('newP')}</h3><div class="form">
+    <label>${t('type')}*</label>${sel('f_type', S.boot.types, p.type, true)}
+    <label>${t('committee')}*</label>${sel('f_com', comOpts(), p.committee_id)}
+    <label>${t('title2')}*</label><input id="f_title" value="${esc(p.title)}">
+    <label>${t('program')}</label><div><input id="f_prog" value="${esc(p.program_index)}"><div class="muted">${esc(progs)}</div></div>
+    <label>${t('courses')}</label><div><input id="f_courses" list="dl_courses" value="${esc(p.course_codes)}"><datalist id="dl_courses">${S.boot.ref.courses.map(c => `<option value="${esc(c.course_code)}">${esc(c.name_mn)}</option>`).join('')}</datalist></div>
+    <label>${t('current')}</label><textarea id="f_cur">${esc(p.current_state)}</textarea>
+    <label>${t('change')}*</label><textarea id="f_change">${esc(p.proposed_change)}</textarea>
+    <label>${t('rationale')}*</label><textarea id="f_rat">${esc(p.rationale)}</textarea>
+    <label>${t('creditImpact')}</label><input id="f_credit" type="number" step="0.5" value="${esc(p.credit_impact || 0)}">
+    <label>${t('ploImpact')}</label><textarea id="f_plo">${esc(p.plo_impact)}</textarea>
+    <label>${t('attach')}</label><textarea id="f_att">${esc(p.attachments)}</textarea>
+    <label>${t('escalate')}</label>${sel('f_esc', ['үгүй', 'тийм'], p.escalate || 'үгүй')}
+  </div><div class="row" style="margin-top:12px"><button class="btn pri" onclick="saveP('${esc(p.proposal_no || '')}')">${t('save')}</button><button class="btn" onclick="closeM()">${t('cancel')}</button></div>`);
+}
+function saveP(no) {
+  const o = { proposal_no: no, type: val('f_type'), committee_id: val('f_com'), title: val('f_title'), program_index: val('f_prog'), course_codes: val('f_courses'),
+    current_state: val('f_cur'), proposed_change: val('f_change'), rationale: val('f_rat'), credit_impact: val('f_credit'), plo_impact: val('f_plo'),
+    attachments: val('f_att'), escalate: val('f_esc') };
+  call('api_saveProposal', o).then(n => { toast('✓ ' + n); openP(n); if (S.view !== 'home') render(); });
+}
+function openP(no) {
+  call('api_proposal', no).then(d => {
+    const p = d.p, w = d.who, me = S.boot.me.email, off = officer(p.committee_id), editable = ['Ноорог', 'Буцаасан', ''].includes(p.status);
+    const kv = [['type', tv(p.type)], ['committee', p.committee_id + ' · ' + comName(p.committee_id)], ['status', tag(p.status), 1], ['program', p.program_index],
+      ['courses', p.course_codes], ['current', p.current_state], ['change', p.proposed_change], ['rationale', p.rationale], ['creditImpact', p.credit_impact],
+      ['ploImpact', p.plo_impact], ['attach', p.attachments], ['escalate', tv(p.escalate)], ['submitter', p.submitted_by + ' · ' + p.submitted_at],
+      ['reviewer', p.reviewer], ['reviewNote', p.review_note], ['returnNote', p.return_note], ['meeting', p.meeting_no], ['decision', p.decision_no]]
+      .filter(x => x[1] !== '' && x[1] != null);
+    let b = '';
+    if (editable && (p.submitted_by === me || isAdmin())) b += `<button class="btn" onclick='editP(${JSON.stringify(p).replace(/'/g, '&#39;')})'>${t('edit')}</button><button class="btn pri" onclick="pAct('${p.proposal_no}','submit')">${t('submit')}</button>`;
+    if (p.status === 'Ноорог' && (p.submitted_by === me || isAdmin())) b += `<button class="btn dan" onclick="if(confirmDel())call('api_deleteProposal','${p.proposal_no}').then(()=>{closeM();render()})">${t('del')}</button>`;
+    if (['Ирүүлсэн', 'Хянагдаж буй'].includes(p.status) && off) b += `<input id="a_rev" placeholder="${t('reviewer')} @ach.edu.mn" value="${esc(p.reviewer)}"><button class="btn" onclick="pAct('${p.proposal_no}','assign',{reviewer:val('a_rev')})">${t('assign')}</button>`;
+    const canNote = (p.status === 'Хянагдаж буй' && (p.reviewer === me || isAdmin())) || (['Ирүүлсэн', 'Хянагдаж буй', 'Хэлэлцэхэд бэлэн'].includes(p.status) && (off || p.reviewer === me));
+    if (canNote) b += `<div style="width:100%"><textarea id="a_note" style="width:100%" placeholder="${t('reviewNote')} / ${t('reason')}"></textarea></div>`;
+    if (p.status === 'Хянагдаж буй' && (p.reviewer === me || isAdmin())) b += `<button class="btn pri" onclick="pAct('${p.proposal_no}','review',{note:val('a_note')})">${t('review')}</button>`;
+    if (canNote) b += `<button class="btn dan" onclick="pAct('${p.proposal_no}','return',{note:val('a_note')})">${t('ret')}</button>`;
+    openM(`<h3>${esc(p.proposal_no)} · ${esc(p.title)}</h3><div class="kv">${kv.map(x => `<div>${t(x[0])}</div><div class="pre">${x[2] ? x[1] : esc(x[1])}</div>`).join('')}</div>
+      <div class="row" style="margin-top:12px">${b}<button class="btn" onclick="closeM()">${t('cancel')}</button></div>
+      ${d.items.length ? `<h4>${t('meeting')}</h4><table>${d.items.map(i => `<tr class="click" onclick="openMeeting('${esc(i.meeting_no)}')"><td>${esc(i.meeting_no)}</td><td>${esc(tv(i.outcome))}</td><td>${esc(i.summary)}</td></tr>`).join('')}</table>` : ''}
+      <details><summary class="muted">${t('history')} (${d.history.length})</summary><table>${d.history.map(l => `<tr><td class="muted">${esc(l.timestamp)}</td><td>${esc(l.user)}</td><td>${esc(l.field)}</td><td>${esc(l.old_value)} → ${esc(l.new_value)}</td><td>${esc(l.reason)}</td></tr>`).join('')}</table></details>`);
+  });
+}
+function confirmDel() { return window.confirm(S.lang === 'en' ? 'Delete?' : 'Устгах уу?'); }
+function pAct(no, action, info) { call('api_proposalAction', no, action, info || {}).then(s => { toast('✓ ' + tv(s)); openP(no); if (S.view !== 'home') render(); else vHome(); }); }
+
+/* ---------- Хурал ---------- */
+function vMeetings() {
+  call('api_meetings').then(list => {
+    const mine = S.boot.committees.filter(c => officer(c.committee_id));
+    $('main').innerHTML = `${mine.length ? `<div class="row">${sel('nm_com', mine.map(c => [c.committee_id, c.committee_id + ' · ' + comName(c.committee_id)]))}
+      <input id="nm_date" type="date"><input id="nm_time" placeholder="${t('time')}" style="width:90px"><input id="nm_place" placeholder="${t('place')}">
+      <button class="btn pri" onclick="newMeeting()">+ ${t('newM')}</button></div>` : ''}
+      <div class="card"><table><tr><th>${t('no')}</th><th>${t('committee')}</th><th>${t('date')}</th><th>${t('place')}</th><th>${t('status')}</th></tr>
+      ${list.map(m => `<tr class="click" onclick="openMeeting('${esc(m.meeting_no)}')"><td>${esc(m.meeting_no)}</td><td>${esc(comName(m.committee_id))}</td><td>${esc(m.date)} ${esc(m.time)}</td><td>${esc(m.place)}</td><td>${tag(m.status)}</td></tr>`).join('')}</table></div>`;
+  });
+}
+function newMeeting() {
+  call('api_saveMeeting', { committee_id: val('nm_com'), date: val('nm_date'), time: val('nm_time'), place: val('nm_place') }).then(no => { toast('✓ ' + no); vMeetings(); openMeeting(no); });
+}
+function openMeeting(no) {
+  call('api_meeting', no).then(d => {
+    S.mt = d; const m = d.m, edit = d.officer && m.status === 'Төлөвлөсөн', q = d.quorum;
+    const att = e => (d.attendance.find(a => a.email === e) || {}).presence || '';
+    const pOf = n => d.proposals.find(p => p.proposal_no === n) || {};
+    const onAgenda = new Set(d.items.map(i => i.proposal_no));
+    let h = `<h3>${esc(no)} · ${esc(comName(m.committee_id))} ${tag(m.status)}</h3><div class="muted">${esc(m.date)} ${esc(m.time)} · ${esc(m.place)}</div>`;
+    h += `<h4>${t('attendance')}: <span class="${q.ok ? 'ok' : 'late'}">${q.present}/${q.total} (${q.pct}%, ≥${q.need}%)</span></h4><table>
+      ${d.members.map(x => `<tr><td>${esc(x.name || x.email)}</td><td class="muted">${esc(tv(x.role))}</td><td>${edit ? sel('at_' + x.id, Object.values(S.boot.PR), att(x.email), true) : esc(tv(att(x.email)))}</td></tr>`).join('')}</table>`;
+    if (edit) h += `<h4>${t('agenda')}</h4><div>${d.candidates.map(p => `<label style="display:block"><input type="checkbox" class="ag" value="${esc(p.proposal_no)}" ${onAgenda.has(p.proposal_no) ? 'checked' : ''}> ${esc(p.proposal_no)} · ${esc(p.title)}</label>`).join('') || `<p class="muted">${t('none')}</p>`}
+      <button class="btn" onclick="setAgenda('${no}')">${t('setAgenda')}</button></div>`;
+    h += d.items.map(i => { const p = pOf(i.proposal_no), k = i.proposal_no.replace(/[^\wА-Яа-яӨөҮүЁё-]/g, '_');
+      return `<div class="card"><b>${i.order}. <a href="#" onclick="openP('${esc(i.proposal_no)}');return false">${esc(i.proposal_no)}</a> · ${esc(p.title)}</b>
+        <div class="muted pre">${esc(p.proposed_change)}</div><div class="muted pre">${t('reviewNote')}: ${esc(p.review_note)}</div>
+        ${edit ? `<div class="form" style="margin-top:6px"><label>${t('summary')}</label><textarea id="it_s_${k}">${esc(i.summary)}</textarea>
+          <label>${t('vFor')} / ${t('vAgainst')} / ${t('vAbstain')}</label><div class="row"><input id="it_f_${k}" type="number" min="0" style="width:80px" value="${esc(i.vote_for)}"><input id="it_a_${k}" type="number" min="0" style="width:80px" value="${esc(i.vote_against)}"><input id="it_b_${k}" type="number" min="0" style="width:80px" value="${esc(i.vote_abstain)}"></div>
+          <label>${t('outcome')}</label>${sel('it_o_' + k, ['Дэмжсэн', 'Татгалзсан', 'Хойшлуулсан', 'Буцаасан'], i.outcome, true)}</div>`
+        : `<div>${t('summary')}: ${esc(i.summary)}</div><div>${t('vFor')} ${esc(i.vote_for || 0)} · ${t('vAgainst')} ${esc(i.vote_against || 0)} · ${t('vAbstain')} ${esc(i.vote_abstain || 0)} · <b>${esc(tv(i.outcome))}</b></div>`}</div>`; }).join('');
+    h += edit ? `<label>${t('notes')}</label><textarea id="mt_note" style="width:100%">${esc(m.minutes_note)}</textarea>` : (m.minutes_note ? `<p class="pre">${esc(m.minutes_note)}</p>` : '');
+    h += `<div class="row" style="margin-top:12px">${edit ? `<button class="btn" onclick="saveMinutes('${no}')">${t('saveMin')}</button>
+      <button class="btn pri" onclick="saveMinutes('${no}').then(()=>call('api_closeMeeting','${no}')).then(r=>{toast('✓ '+r.decisions.join(', '));openMeeting('${no}')})">${t('closeM')}</button>
+      <button class="btn dan" onclick="const r=prompt('${t('reason')}');if(r)call('api_cancelMeeting','${no}',r).then(()=>openMeeting('${no}'))">${t('cancelM')}</button>` : ''}
+      <button class="btn" onclick="pdf('minutes','${no}')">${t('pdfMin')}</button><button class="btn" onclick="closeM();if(S.view==='meetings')vMeetings()">${t('cancel')}</button></div>`;
+    openM(h);
+  });
+}
+function setAgenda(no) { const list = [...document.querySelectorAll('.ag:checked')].map(x => x.value); call('api_setAgenda', no, list).then(() => openMeeting(no)); }
+function saveMinutes(no) {
+  const d = S.mt;
+  const data = { attendance: d.members.filter(x => val('at_' + x.id)).map(x => ({ email: x.email, presence: val('at_' + x.id) })),
+    items: d.items.map(i => { const k = i.proposal_no.replace(/[^\wА-Яа-яӨөҮүЁё-]/g, '_');
+      return { proposal_no: i.proposal_no, summary: val('it_s_' + k), vote_for: val('it_f_' + k), vote_against: val('it_a_' + k), vote_abstain: val('it_b_' + k), outcome: val('it_o_' + k) }; }),
+    minutes_note: val('mt_note') };
+  return call('api_saveMinutes', no, data).then(() => toast('✓'));
+}
+function pdf(kind, no) { call('api_pdf', kind, no, S.lang).then(r => { toast('PDF ✓'); window.open(r.url, '_blank'); }); }
+
+/* ---------- Шийдвэр ---------- */
+function vDecisions() {
+  call('api_decisions').then(list => {
+    S.dlist = list; const today = new Date().toISOString().slice(0, 10);
+    $('main').innerHTML = `<div class="card"><table><tr><th>${t('no')}</th><th>${t('date')}</th><th>${t('text')}</th><th>${t('owner')}</th><th>${t('due')}</th><th>${t('status')}</th></tr>
+      ${list.map(d => `<tr class="click" onclick="openD('${esc(d.decision_no)}')"><td>${esc(d.decision_no)}</td><td>${esc(d.date)}</td><td>${esc(d.text_mn).slice(0, 120)}</td><td>${esc(d.owner)}</td>
+      <td class="${d.status === 'Хэрэгжүүлж буй' && d.due_date && d.due_date < today ? 'late' : ''}">${esc(d.due_date)}</td><td>${tag(d.status)}</td></tr>`).join('')}</table></div>`;
+  });
+}
+function openD(no) {
+  call('api_decisions').then(list => {
+    const d = list.find(x => x.decision_no === no); if (!d) return;
+    const off = officer(d.committee_id), me = S.boot.me.email, active = d.status === 'Хэрэгжүүлж буй';
+    let h = `<h3>${esc(d.decision_no)} ${tag(d.status)}</h3><div class="kv"><div>${t('committee')}</div><div>${esc(comName(d.committee_id))}</div>
+      <div>${t('meeting')}</div><div><a href="#" onclick="openMeeting('${esc(d.meeting_no)}');return false">${esc(d.meeting_no)}</a></div>
+      <div>${t('proposal')}</div><div><a href="#" onclick="openP('${esc(d.proposal_no)}');return false">${esc(d.proposal_no)}</a></div></div>`;
+    if (active && off) h += `<div class="form" style="margin-top:8px"><label>${t('text')}</label><textarea id="d_text">${esc(d.text_mn)}</textarea>
+      <label>${t('textEn')}</label><textarea id="d_en">${esc(d.text_en)}</textarea><label>${t('owner')}</label><input id="d_owner" value="${esc(d.owner)}">
+      <label>${t('due')}</label><input id="d_due" type="date" value="${esc(d.due_date)}"></div>
+      <button class="btn" onclick="call('api_saveDecision','${no}',{text_mn:val('d_text'),text_en:val('d_en'),owner:val('d_owner'),due_date:val('d_due')}).then(()=>{toast('✓');openD('${no}')})">${t('save')}</button>`;
+    else h += `<p class="pre">${esc(d.text_mn)}</p>${d.text_en ? `<p class="pre muted">${esc(d.text_en)}</p>` : ''}<div class="kv"><div>${t('owner')}</div><div>${esc(d.owner)}</div><div>${t('due')}</div><div>${esc(d.due_date)}</div></div>`;
+    if (d.evidence) h += `<div class="kv"><div>${t('evidence')}</div><div class="pre">${esc(d.evidence)}</div></div>`;
+    h += '<div class="row" style="margin-top:12px">';
+    if (active && (off || d.owner === me)) h += `<textarea id="d_ev" style="width:100%" placeholder="${t('evidence')}"></textarea><button class="btn pri" onclick="dAct('${no}','done',{evidence:val('d_ev')})">${t('done')}</button>`;
+    if (d.status === 'Хэрэгжсэн' && off) h += `<button class="btn pri" onclick="dAct('${no}','close')">${t('closeD')}</button><button class="btn" onclick="dAct('${no}','reopen')">${t('reopen')}</button>`;
+    h += `<button class="btn" onclick="pdf('decision','${no}')">${t('pdfDec')}</button><button class="btn" onclick="closeM()">${t('cancel')}</button></div>`;
+    openM(h);
+  });
+}
+function dAct(no, a, info) { call('api_decisionAction', no, a, info || {}).then(s => { toast('✓ ' + tv(s)); openD(no); if (S.view === 'decisions') vDecisions(); }); }
+
+/* ---------- Хороод, гишүүд ---------- */
+function vCommittees() {
+  Promise.all([call('api_members'), isAdmin() ? call('api_users') : Promise.resolve([])]).then(([mem, users]) => {
+    S.mem = mem; const today = new Date().toISOString().slice(0, 10);
+    let h = S.boot.committees.map(c => {
+      const list = mem.filter(m => m.committee_id === c.committee_id);
+      return `<div class="card"><h3>${esc(c.committee_id)} · ${esc(comName(c.committee_id))} <span class="muted">${t('quorumPct')}: ${esc(c.quorum_pct)} ${c.program_index ? '· ' + esc(c.program_index) : ''}</span>
+        ${isAdmin() ? `<button class="btn" onclick='editCom(${JSON.stringify(c).replace(/'/g, '&#39;')})'>${t('edit')}</button> <button class="btn" onclick="editMember({committee_id:'${esc(c.committee_id)}',role:'гишүүн'})">+ ${t('addMember')}</button>` : ''}</h3>
+        <table><tr><th>${t('name')}</th><th>${t('email')}</th><th>${t('role')}</th><th>${t('position')}</th><th>${t('start')}</th><th>${t('end')}</th></tr>
+        ${list.map(m => `<tr class="${isAdmin() ? 'click' : ''}" ${isAdmin() ? `onclick="editMember(S.mem.find(x=>x.id==='${esc(m.id)}'))"` : ''} style="${m.end_date && m.end_date < today ? 'opacity:.5' : ''}"><td>${esc(m.name)}</td><td>${esc(m.email)}</td><td>${esc(tv(m.role))}</td><td>${esc(m.position)}</td><td>${esc(m.start_date)}</td><td>${esc(m.end_date)}</td></tr>`).join('')}</table></div>`;
+    }).join('');
+    if (isAdmin()) {
+      h += `<div class="card"><h3>${t('users')}</h3><table>${users.map(u => `<tr><td>${esc(u.email)}</td><td>${esc(u.role)}</td><td><button class="btn dan" onclick="call('api_saveUser',{email:'${esc(u.email)}',role:''}).then(vCommittees)">${t('del')}</button></td></tr>`).join('')}</table>
+        <div class="row"><input id="u_email" placeholder="${t('email')}"><button class="btn" onclick="call('api_saveUser',{email:val('u_email'),role:'Админ'}).then(vCommittees)">+</button></div></div>
+        <div class="card"><h3>${t('settings')}</h3><div class="form">${Object.keys(S.boot.settings).map(k => `<label>${esc(k)}</label><input id="st_${k}" value="${esc(S.boot.settings[k])}">`).join('')}</div>
+        <button class="btn" onclick="const o={};Object.keys(S.boot.settings).forEach(k=>o[k]=val('st_'+k));call('api_saveSettings',o).then(()=>toast('✓'))">${t('save')}</button>
+        ${S.boot.url ? `<p class="muted"><a href="${esc(S.boot.url)}" target="_blank">Google Sheet</a></p>` : ''}</div>`;
+    }
+    $('main').innerHTML = h;
+  });
+}
+function editCom(c) {
+  openM(`<h3>${esc(c.committee_id)}</h3><div class="form"><label>${t('name')} MN</label><input id="c_mn" value="${esc(c.name_mn)}"><label>${t('name')} EN</label><input id="c_en" value="${esc(c.name_en)}">
+    <label>program_index</label><input id="c_pi" value="${esc(c.program_index)}"><label>${t('quorumPct')}</label><input id="c_q" type="number" value="${esc(c.quorum_pct)}"></div>
+    <div class="row" style="margin-top:12px"><button class="btn pri" onclick="call('api_saveCommittee',{committee_id:'${esc(c.committee_id)}',name_mn:val('c_mn'),name_en:val('c_en'),program_index:val('c_pi'),quorum_pct:val('c_q')}).then(()=>call('api_bootstrap')).then(b=>{S.boot=b;closeM();vCommittees()})">${t('save')}</button><button class="btn" onclick="closeM()">${t('cancel')}</button></div>`);
+}
+function editMember(m) {
+  openM(`<h3>${t('members')}</h3><div class="form"><label>${t('committee')}</label>${sel('m_com', comOpts(), m.committee_id)}
+    <label>${t('name')}</label><input id="m_name" value="${esc(m.name)}"><label>${t('email')}</label><input id="m_email" value="${esc(m.email)}">
+    <label>${t('role')}</label>${sel('m_role', Object.values(S.boot.CR), m.role)}<label>${t('position')}</label><input id="m_pos" value="${esc(m.position)}">
+    <label>${t('start')}</label><input id="m_start" type="date" value="${esc(m.start_date)}"><label>${t('end')}</label><input id="m_end" type="date" value="${esc(m.end_date)}"></div>
+    <div class="row" style="margin-top:12px"><button class="btn pri" onclick="call('api_saveMember',{id:'${esc(m.id || '')}',committee_id:val('m_com'),name:val('m_name'),email:val('m_email'),role:val('m_role'),position:val('m_pos'),start_date:val('m_start'),end_date:val('m_end')}).then(()=>{closeM();vCommittees()})">${t('save')}</button>
+    ${m.id ? `<button class="btn dan" onclick="if(confirmDel())call('api_deleteMember','${esc(m.id)}').then(()=>{closeM();vCommittees()})">${t('del')}</button>` : ''}<button class="btn" onclick="closeM()">${t('cancel')}</button></div>`);
+}
+
+/* ---------- Түүх ---------- */
+function vLog() {
+  call('api_log', '').then(list => {
+    $('main').innerHTML = `<div class="card"><table><tr><th>${t('date')}</th><th>${t('email')}</th><th></th><th>${t('no')}</th><th></th><th></th><th>${t('reason')}</th></tr>
+      ${list.map(l => `<tr><td class="muted">${esc(l.timestamp)}</td><td>${esc(l.user)}</td><td>${esc(l.sheet)}</td><td>${esc(l.record_id)}</td><td>${esc(l.field)}</td><td>${esc(l.old_value)} → ${esc(l.new_value)}</td><td>${esc(l.reason)}</td></tr>`).join('')}</table></div>`;
+  });
+}
+</script>
+</body>
+</html>

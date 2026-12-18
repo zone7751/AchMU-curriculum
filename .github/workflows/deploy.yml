@@ -60,3 +60,41 @@ jobs:
       - name: Цэвэрлэх
         if: always()
         run: rm -f "$HOME/.clasprc.json" .clasp.json
+
+  deploy-committee:
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+      SCRIPT_ID: ${{ secrets.COMMITTEE_SCRIPT_ID }}
+      DEPLOYMENT_ID: ${{ secrets.COMMITTEE_DEPLOYMENT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Secrets шалгах
+        id: chk
+        run: |
+          if [ -z "$CLASPRC_JSON" ] || [ -z "$SCRIPT_ID" ]; then
+            echo "::warning::COMMITTEE_SCRIPT_ID secret тохируулаагүй тул хорооны системийн deploy алгаслаа. README-г үзнэ үү."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: clasp тохируулах
+        if: steps.chk.outputs.ok == 'true'
+        run: |
+          npm ci
+          printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+          printf '{"scriptId":"%s","rootDir":"committee/src"}' "$SCRIPT_ID" > .clasp.json
+      - name: Код илгээх (clasp push)
+        if: steps.chk.outputs.ok == 'true'
+        run: npx clasp push --force
+      - name: Вэб аппын deployment шинэчлэх
+        if: steps.chk.outputs.ok == 'true' && env.DEPLOYMENT_ID != ''
+        run: npx clasp deploy -i "$DEPLOYMENT_ID" -d "${GITHUB_SHA::7} $(date -u +%F)"
+      - name: Цэвэрлэх
+        if: always()
+        run: rm -f "$HOME/.clasprc.json" .clasp.json
